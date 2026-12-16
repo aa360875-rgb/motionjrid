@@ -574,6 +574,9 @@ def discover_benchmarks(root):
     benches = {}
     for ann in sorted(glob.glob(os.path.join(root, "**", "*_ann.txt"), recursive=True)):
         key = os.path.basename(ann).lower().replace("_ann.txt", "")
+        if any(w in key for w in ("combined", "all", "merged", "total")):
+            log(f"[data] {os.path.basename(ann)}: union of the other benchmarks -> skipped (no duplicates)")
+            continue
         name = BENCH_NAMES.get(key, key.upper())
         if name in benches:
             continue

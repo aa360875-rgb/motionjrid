@@ -10,8 +10,9 @@ HOW TO RUN (Google Colab)
 -------------------------
  1. Runtime -> Change runtime type -> GPU (a free T4 is enough).
  2. Upload this file to Colab, then in a cell run:
-        %run face_recognition_convnext.py
-    (or paste the whole file into one cell and run it).
+    %run face_recognition_convnext.py --preset quick --drive      (first test run, ~30 min)
+    %run face_recognition_convnext.py --preset standard --drive   (full seminar run, 30 epochs)
+    Flags: --preset quick|standard|full   --epochs N   --drive (save to Google Drive)   --loss-ablation
  3. Everything is written to /content/seminar1_outputs :
         report.md / report.html  - the seminar report (design, loss, protocol, results)
         tables/*.csv             - accuracy, FAR/FRR, identification, ablation tables
@@ -201,19 +202,56 @@ PRESETS = {
 }
 
 
+def _cli_args():
+    """Optional command-line flags (work with %run):
+         %run face_recognition_convnext.py --preset quick --drive --epochs 50 --loss-ablation
+    Unknown arguments (e.g. Jupyter's '-f kernel.json') are ignored."""
+    argv = sys.argv[1:]
+    out = {}
+
+    def value_after(flag):
+        if flag in argv:
+            i = argv.index(flag)
+            return argv[i + 1] if i + 1 < len(argv) else None
+        for a in argv:
+            if a.startswith(flag + "="):
+                return a.split("=", 1)[1]
+        return None
+
+    if value_after("--preset"):
+        out["PRESET"] = value_after("--preset")
+    if value_after("--epochs"):
+        out["EPOCHS"] = int(value_after("--epochs"))
+    if "--drive" in argv:
+        out["SAVE_TO_DRIVE"] = True
+    if "--loss-ablation" in argv:
+        out["RUN_LOSS_ABLATION"] = True
+    return out
+
+
 def _finalise_config(cfg):
-    """Preset defaults + optional FR_<KEY> environment overrides."""
-    cfg["PRESET"] = os.environ.get("FR_PRESET", cfg["PRESET"])
-    for k, v in PRESETS[cfg["PRESET"]].items():
-        if cfg.get(k) is None:
-            cfg[k] = v
+    """Priority: command-line flags > FR_<KEY> environment variables > values in CFG > preset."""
+    cli = _cli_args()
+    preset = str(cli.get("PRESET", os.environ.get("FR_PRESET", cfg["PRESET"]))).strip()
+    preset = (preset.split() or [""])[0].strip("'\"").lower()      # tolerate "quick %env ..." pastes
+    if preset not in PRESETS:
+        print(f"[config] WARNING: unknown preset '{preset}', using '{cfg['PRESET']}'. "
+              f"Valid: {', '.join(PRESETS)}")
+        preset = cfg["PRESET"]
+    cfg["PRESET"] = preset
     for k in list(cfg):
         env = os.environ.get("FR_" + k)
         if env is not None and k != "PRESET":
+            env = env.strip()
             try:
                 cfg[k] = json.loads(env)
             except json.JSONDecodeError:
-                cfg[k] = env
+                low = env.split()[0].lower() if env.split() else env
+                cfg[k] = True if low in ("true", "yes", "on") else False if low in ("false", "no", "off") else env
+    cfg.update({k: v for k, v in cli.items() if k != "PRESET"})
+    for k, v in PRESETS[preset].items():
+        if cfg.get(k) is None:
+            cfg[k] = v
     if cfg["NUM_WORKERS"] is None:
         cfg["NUM_WORKERS"] = max(1, min(8, os.cpu_count() or 2))
     if cfg["RUN_LOSS_ABLATION"]:
@@ -222,6 +260,8 @@ def _finalise_config(cfg):
             dict(name=f"{base['name']} (ArcFace only)", backbone=base["backbone"], loss="arcface"),
             dict(name=f"{base['name']} (Triplet only)", backbone=base["backbone"], loss="triplet"),
         ]
+    print(f"[config] preset={cfg['PRESET']}  epochs={cfg['EPOCHS']}  save_to_drive={cfg['SAVE_TO_DRIVE']}  "
+          f"loss_ablation={cfg['RUN_LOSS_ABLATION']}")
     return cfg
 
 

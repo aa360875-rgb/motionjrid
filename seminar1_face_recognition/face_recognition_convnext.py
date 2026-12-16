@@ -206,8 +206,15 @@ def _cli_args():
     """Optional command-line flags (work with %run):
          %run face_recognition_convnext.py --preset quick --drive --epochs 50 --loss-ablation
     Unknown arguments (e.g. Jupyter's '-f kernel.json') are ignored."""
-    argv = sys.argv[1:]
+    # phones often auto-correct "--" into an en/em dash: normalise it back
+    argv = [re.sub(r"^[\u2012\u2013\u2014\u2015\u2212]+", "--", a) for a in sys.argv[1:]]
     out = {}
+    for a in argv:                       # bare words also work: "quick", "standard", "full", "drive"
+        w = a.lstrip("-").lower()
+        if w in PRESETS:
+            out["PRESET"] = w
+        elif w == "drive":
+            out["SAVE_TO_DRIVE"] = True
 
     def value_after(flag):
         if flag in argv:

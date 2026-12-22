@@ -1,0 +1,4 @@
+# the trained weights (~120 MB) are uploaded to the Space directly, not kept in git
+*_final_weights.pt
+convnext_t.pt
+__pycache__/

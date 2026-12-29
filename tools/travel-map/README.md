@@ -7,7 +7,7 @@ Turns a Google Maps Timeline export into a vertical 1080x1920 travel video: sate
     python3 render.py location-history.json --song song.mp3 --start 12.5
 
 - Reads the iPhone export (list), the Android export (`semanticSegments`) and old Takeout (`timelineObjects`).
-- Without `--song` it synthesises an original 110 BPM track. With it, cuts follow the detected beats.
+- Without `--song` it synthesises an original 110 BPM track. With it, cuts follow the detected beats; pass `--bpm` if the guess is wrong.
 - The first and last 500 m around home (longest-visited place) are hidden; `--show-home` disables that.
 - `python3 demo.py` writes invented trips to `demo.json`; files named `demo*` get a DEMO badge.
 - `--still 3,9` renders single frames. `python3 test_trips.py` checks the parsers.

@@ -1,11 +1,22 @@
 """Original 110 BPM backing track (numpy only), or beat times of any song."""
 import numpy as np, wave
 SR = 44100
-def beats_of(song):
+def beats_of(song, bpm=None):
+    """Beat times on a steady grid, scored on the low end (kick); bpm overrides the tempo guess."""
     import librosa
-    y, sr = librosa.load(song, sr=22050, mono=True)
-    _, b = librosa.beat.beat_track(y=y, sr=sr, units='time')
-    return b
+    y, sr = librosa.load(song, sr=22050, mono=True); hop = 256
+    S = librosa.feature.melspectrogram(y=y, sr=sr, hop_length=hop, n_mels=64)
+    on = librosa.onset.onset_strength(S=librosa.power_to_db(S[:6]), sr=sr) + .3 * librosa.onset.onset_strength(S=librosa.power_to_db(S), sr=sr)
+    on = np.maximum(on - on.mean(), 0); tt = np.arange(len(on)) * hop / sr; dur = len(y) / sr
+    def score(b):
+        p = 60 / b; ph = np.arange(0, p, .01); g = ph[:, None] + np.arange(int(dur / p) - 1) * p
+        v = np.interp(g, tt, on).mean(1); return v.max() * np.exp(-.5 * (np.log2(b / 115) / .6) ** 2), ph[v.argmax()]
+    c = [bpm] if bpm else np.arange(75, 170, .25); b = max(c, key=lambda q: score(q)[0])
+    b = max(np.arange(b - .3, b + .3, .02), key=lambda q: score(q)[0]); ph = score(b)[1]
+    _, k = librosa.beat.beat_track(onset_envelope=on, sr=sr, hop_length=hop, bpm=float(b), units='time', tightness=400, trim=False)
+    grid = np.arange(ph, dur, 60 / b)
+    near = np.array([k[np.abs(k - g).argmin()] for g in grid]) if len(k) else grid
+    return np.where(np.abs(near - grid) < .05, near, grid)
 def synth(path, nb, bpm=110, seed=7):
     q = 60 / bpm; n = int((nb * q + 1.5) * SR); L = np.zeros(n); Rr = np.zeros(n); side = np.ones(n); rng = np.random.default_rng(seed)
     def add(sig, t, pan=0, g=1.0):

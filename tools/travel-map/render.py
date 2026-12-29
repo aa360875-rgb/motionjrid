@@ -277,12 +277,12 @@ def job(a):
     p.stdin.close(); assert p.wait() == 0; return f
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('file'); ap.add_argument('--year', type=int, default=2026); ap.add_argument('--song'); ap.add_argument('--start', type=float, default=0)
+    ap = argparse.ArgumentParser(); ap.add_argument('file'); ap.add_argument('--year', type=int, default=2026); ap.add_argument('--song'); ap.add_argument('--bpm', type=float); ap.add_argument('--start', type=float, default=0)
     ap.add_argument('--still'); ap.add_argument('--show-home', action='store_true'); ap.add_argument('--out', default=HERE + '/out/travel.mp4'); a = ap.parse_args()
     os.makedirs(HERE + '/out', exist_ok=True); DEMO = os.path.basename(a.file).startswith('demo'); YEAR = a.year
     TEX, DEM = prepare(); TRIPS, SH, home = plan(a); nb = sum(s['n'] for s in SH)
     if a.song:
-        b = beat.beats_of(a.song); b = b[b >= a.start]; off = float(b[0]); BT = b - off; assert len(BT) > nb, 'الأغنية أقصر من الفيديو'; wav = a.song
+        b = beat.beats_of(a.song, a.bpm); b = b[b >= a.start]; off = float(b[0]); BT = b - off; assert len(BT) > nb, 'الأغنية أقصر من الفيديو'; wav = a.song
     else: off = 0; wav = HERE + '/out/beat.wav'; BT = beat.synth(wav, nb)
     BPM = 60 / float(np.median(np.diff(BT))); schedule(SH, BT); END = float(BT[nb]); choose_labels()
     yy = np.arange(H)[:, None]; VIG = (np.clip((yy - 210) / 480, .0, 1)**1.3 * np.clip((1800 - yy) / 480, .0, 1)**.8 * (1 - .35*(np.abs(np.arange(W) - W/2)[None] / (W/2))**3))[..., None].astype('float32')

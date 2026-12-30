@@ -2,7 +2,8 @@
 
 One local app takes a topic from first signal to published post, then learns from the result. AI drafts, you approve, code enforces the rules.
 
-**Status:** the design is complete. The database schema (`db/schema.sql`) is written and tested. The app is not built yet.
+**Status:** phase 1 (the MVP) is built and runs locally, see the [README](../README.md). It publishes by hand. From phase 2 it already has the RSS reader and Rewrite in My Style, without scoring or story grouping. n8n, Sheets, Postiz and post analytics are not built.
+**Different from the design for now:** duplicate checks compare words, not meaning, so a reworded topic can slip through. Local embeddings replace this once a model is chosen. The word-overlap check against a source is not built either.
 **Placeholders:** anything written `<LIKE_THIS>` is a value nobody has measured or decided yet.
 
 ## 1. System
@@ -214,8 +215,8 @@ Self-hosting looks free, but the real cost is passing the TikTok and Pinterest r
 
 | Phase | Build | Done when |
 |---|---|---|
-| **0. Foundation** | Schema and tests (**done**), API skeleton, dry-run publisher, backup and restore script | A backup restores into a working app |
-| **1. MVP** | Manual ideas and RSS, topic bank, similarity check, hook and card studio, lexicon with editor, review queue, `manual` publishing, prompt versions | 10 real videos went from idea to published through the app, with no banned word getting past |
+| **0. Foundation** | Schema and tests (**done**), API, backup script (**done**). The dry-run publisher comes with the Postiz adapter in phase 3 | A backup restores into a working app |
+| **1. MVP** (**built**) | Manual ideas and RSS, topic bank, similarity check, hook and card studio, lexicon with editor, review queue, `manual` publishing, prompt versions | 10 real videos went from idea to published through the app, with no banned word getting past |
 | **2. Radar and automation** | n8n, story grouping and scoring, Rewrite in My Style, Sheets, `ali-reel` hand-off, platform versions | A week of radar gives you at least `<N>` topics you'd actually film |
 | **3. Publishing** | Postiz adapter, slots, cancel and reconcile. Order: Instagram and YouTube, Threads, TikTok, Pinterest, X | 20 scheduled posts, no doubles, none lost, including one with the PC switched off |
 | **4. Decisions** | Metrics snapshots, growth, matrix, alerts, similar winners, question log, best window | 35 days of clean data, and one decision changed because of it |

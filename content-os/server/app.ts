@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { z } from 'zod';
 import { now, type DB } from './db.ts';
+import { isConstraint } from './sqlite.ts';
 import { ask, ModelError, Visual, type Model } from './model.ts';
 import { applyRules, compile, scan, type Rule } from './lexicon.ts';
 import { isComparison, similarity, verdict } from './similarity.ts';
@@ -55,7 +56,7 @@ export function buildApp(db: DB, model: Model | null, opts: { hosts?: string[]; 
     if (err instanceof z.ZodError) return reply.code(400).send({ error: err.issues.find((i) => i.code === 'custom')?.message ?? 'أكو حقل ناقص أو غير صحيح.' });
     if (err instanceof Refused) return reply.code(err.code).send({ error: err.message });
     if (err instanceof ModelError) return reply.code(503).send({ error: err.message });
-    const rule = String(err.code).startsWith('SQLITE_CONSTRAINT') && RULES.find(([r]) => r.test(err.message));
+    const rule = isConstraint(err) && RULES.find(([r]) => r.test(err.message));
     if (rule) return reply.code(409).send({ error: rule[1] });
     if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
     console.error(req.method, req.url, err);
@@ -87,7 +88,7 @@ export function buildApp(db: DB, model: Model | null, opts: { hosts?: string[]; 
       try {
         const items = parseFeed(await load(s.url));
         const add = db.prepare(`INSERT OR IGNORE INTO source_items(source_id,canonical_url,title,excerpt,published_at,fetched_at) VALUES (?,?,?,?,?,?)`);
-        const added = db.transaction(() => items.reduce((n, i) => n + add.run(s.id, i.url, i.title, i.excerpt, i.published_at, now()).changes, 0))();
+        const added = db.transaction(() => items.reduce((n, i) => n + Number(add.run(s.id, i.url, i.title, i.excerpt, i.published_at, now()).changes), 0))();
         run('UPDATE sources SET last_ok_at=?, fail_count=0 WHERE id=?', now(), s.id);
         return { added };
       } catch (e) {

@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import Database from 'better-sqlite3';
+import { Database } from '../server/sqlite.ts';
 import * as sqliteVec from 'sqlite-vec';
 
 const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -30,9 +30,9 @@ const newPost = () =>
 const readyPost = () => { const p = newPost(); const r = revise(p); check(r); approve(r); return p; };
 
 beforeEach(() => {
-  db = new Database(':memory:');
-  db.pragma('foreign_keys = ON');
-  sqliteVec.load(db);
+  db = new Database(':memory:', { allowExtension: true });
+  db.exec('PRAGMA foreign_keys = ON');
+  sqliteVec.load(db.raw);
   db.exec(schema);
   channel = run(`INSERT INTO channels(platform,handle,provider) VALUES ('instagram','test','manual')`);
 });

@@ -187,7 +187,7 @@ What each platform allows (searched 2026-12-30, vendor pages could not be opened
 |---|---|---|---|---|---|
 | UI | **React + Vite** | $0 | Low | Fast | Next.js adds server features a one-person app won't use. Retool or Appsmith are weak at RTL and card editing |
 | API | **Fastify + TypeScript** | $0 | Low | Fast | Matches your Node skills. Python would add a second language |
-| Database | **SQLite + sqlite-vec** | $0 | Very low | Fast | Postgres or Supabase pays off with several users. This is one file to back up |
+| Database | **SQLite (built into Node)** | $0 | Very low | Fast | Postgres or Supabase pays off with several users. This is one file to back up |
 | Automation | **n8n, self-hosted** | $0 | Medium | Fast | Good for connectors, poor for business rules. Make and Zapier charge by usage |
 | Writing model | **Claude Opus 5.6** | about $12 * | None | Fast | Dialect and hooks are where quality shows. Sonnet 5.6 costs half: switch if a blind test on your topics shows no difference |
 | Bulk scoring | **Claude Haiku 5.5** | about $1 * | None | Fast | High volume, simple decisions |

@@ -1,19 +1,17 @@
-import Database from 'better-sqlite3';
-import * as sqliteVec from 'sqlite-vec';
+import { Database } from './sqlite.ts';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { PROMPTS } from './prompts.ts';
 
-export type DB = Database.Database;
+export type DB = Database;
 export const now = () => new Date().toISOString();
 
 export function openDb(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
-  db.pragma('foreign_keys = ON');
-  db.pragma('journal_mode = WAL');
-  sqliteVec.load(db);
-  if (db.pragma('user_version', { simple: true }) === 0) {
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA journal_mode = WAL');
+  if (db.prepare('PRAGMA user_version').value() === 0) {
     db.transaction(() => {
       db.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
       for (const platform of ['instagram', 'tiktok'])
@@ -24,7 +22,7 @@ export function openDb(path: string): DB {
           VALUES (?,1,?,'claude-opus-5-6','{"effort":"medium"}','النسخة الأولى',?)`).run(id, body, now()).lastInsertRowid;
         db.prepare('UPDATE prompts SET active_version_id=? WHERE id=?').run(v, id);
       }
-      db.pragma('user_version = 1');
+      db.exec('PRAGMA user_version = 1');
     })();
   }
   return db;

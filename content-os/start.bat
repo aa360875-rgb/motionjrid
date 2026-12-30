@@ -8,17 +8,18 @@ if errorlevel 1 goto nonode
 node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)"
 if errorlevel 1 goto nonode
 
-if exist "node_modules\.ready" goto run
-echo First run: installing. This needs internet and can take a few minutes.
+if exist "dist\server.mjs" goto run
+echo Building from source. This needs internet and can take a few minutes.
 call npm install --no-fund --no-audit
 if errorlevel 1 goto failed
-echo ok> "node_modules\.ready"
+call npm run build
+if errorlevel 1 goto failed
 
 :run
 if not exist ".env" copy ".env.example" ".env" >nul
 set OPEN_BROWSER=1
 echo Starting. Keep this window open while you use the app.
-call npm start
+node --env-file-if-exists=.env dist\server.mjs
 if errorlevel 1 goto failed
 goto end
 

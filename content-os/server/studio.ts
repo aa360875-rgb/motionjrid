@@ -13,13 +13,13 @@ export const getCard = (db: DB, id: number) => {
 
 export function cards(db: DB, scriptId: number): Card[] {
   const stale = new Map((db.prepare('SELECT card_id, source_card_id FROM stale_cards').all() as any[]).map((s) => [s.card_id, s.source_card_id]));
-  const linked = new Set(db.prepare('SELECT dependent_card_id FROM card_dependencies').pluck().all());
-  return (db.prepare('SELECT id FROM cards WHERE script_id = ? ORDER BY position, id').pluck().all(scriptId) as number[])
+  const linked = new Set(db.prepare('SELECT dependent_card_id FROM card_dependencies').values());
+  return (db.prepare('SELECT id FROM cards WHERE script_id = ? ORDER BY position, id').values(scriptId) as number[])
     .map((id) => ({ ...getCard(db, id), linked: linked.has(id), stale_because: stale.get(id) ?? null }));
 }
 
 export function scriptFor(db: DB, topicId: number): number {
-  const found = db.prepare('SELECT id FROM scripts WHERE topic_id = ? ORDER BY id DESC LIMIT 1').pluck().get(topicId) as number | undefined;
+  const found = db.prepare('SELECT id FROM scripts WHERE topic_id = ? ORDER BY id DESC LIMIT 1').value(topicId) as number | undefined;
   return found ?? Number(db.prepare('INSERT INTO scripts(topic_id,title,created_at) SELECT id,title,? FROM topics WHERE id=?').run(now(), topicId).lastInsertRowid);
 }
 
@@ -31,9 +31,9 @@ export function revise(db: DB, cardId: number, c: CardInput, author: 'human' | '
 }
 
 export function addCard(db: DB, scriptId: number, kind: Card['kind'], c: CardInput, author: 'human' | 'ai', opts: { run?: number; link?: boolean } = {}): number {
-  const hook = db.prepare(`SELECT id FROM cards WHERE script_id=? AND kind='hook' AND selected=1`).pluck().get(scriptId) as number | undefined;
+  const hook = db.prepare(`SELECT id FROM cards WHERE script_id=? AND kind='hook' AND selected=1`).value(scriptId) as number | undefined;
   const order = { hook: 0, section: 1000, cta: 9000 }[kind];
-  const last = db.prepare('SELECT max(position) FROM cards WHERE script_id=? AND kind=?').pluck().get(scriptId, kind) as number | null;
+  const last = db.prepare('SELECT max(position) FROM cards WHERE script_id=? AND kind=?').value(scriptId, kind) as number | null;
   const id = Number(db.prepare('INSERT INTO cards(script_id,kind,position,selected) VALUES (?,?,?,?)')
     .run(scriptId, kind, (last ?? order) + 1, kind === 'hook' && hook ? 0 : 1).lastInsertRowid);
   revise(db, id, c, author, opts.run ?? null);
@@ -49,14 +49,14 @@ export const unlink = (db: DB, a: number, b: number) =>
 
 /** Marks a card as agreeing with whatever changed, in both directions, so the pair does not flag each other forever. */
 export function settle(db: DB, cardId: number): void {
-  const sources = db.prepare('SELECT source_card_id FROM stale_cards WHERE card_id=?').pluck().all(cardId) as number[];
+  const sources = db.prepare('SELECT source_card_id FROM stale_cards WHERE card_id=?').values(cardId) as number[];
   for (const s of sources) link(db, cardId, s);
 }
 
 /** Linked sections follow the newly chosen hook and become stale, because they were written for the previous one. */
 export function selectHook(db: DB, cardId: number): void {
   const card = getCard(db, cardId);
-  const old = db.prepare(`SELECT id FROM cards WHERE script_id=? AND kind='hook' AND selected=1`).pluck().get(card.script_id) as number | undefined;
+  const old = db.prepare(`SELECT id FROM cards WHERE script_id=? AND kind='hook' AND selected=1`).value(card.script_id) as number | undefined;
   if (old === cardId) return;
   if (old) db.prepare('UPDATE cards SET selected=0 WHERE id=?').run(old);
   db.prepare('UPDATE cards SET selected=1 WHERE id=?').run(cardId);

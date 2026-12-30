@@ -2,7 +2,7 @@ export async function api<T = any>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', 
   let r: Response;
   try {
     r = await fetch(`/api/v1${path}`, { method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
-  } catch { throw new Error('البرنامج مو شغّال. شغّله بـ npm start وجرّب.'); }
+  } catch { throw new Error('البرنامج مو شغّال. شغّل start.bat وجرّب.'); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error ?? 'صار خطأ. جرّب مرة ثانية.');
   return data;

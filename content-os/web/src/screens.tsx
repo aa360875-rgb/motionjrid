@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
 import { api, DAYS, PLATFORM, when } from './api.ts';
 import { useApp } from './App.tsx';
+import { Cover, coverOf } from './cover.tsx';
+import { CoverEditor } from './CoverEditor.tsx';
+import { Phone, SlideApprove, Track } from './Preview.tsx';
 
 function useData<T>(path: string) {
   const { act } = useApp(); const [data, setData] = useState<T>();
   const load = useCallback(() => act(async () => setData(await api<T>('GET', path))), [act, path]);
   useEffect(() => { load(); }, [load]);
   const send = async (method: 'POST' | 'PATCH' | 'DELETE', p: string, body?: unknown) => { const r = await act(() => api(method, p, body)); if (r) await act(async () => setData(await api<T>('GET', path))); return r; };
-  return { data, send };
+  const reload = useCallback(async () => setData(await api<T>('GET', path)), [path]);
+  return { data, send, reload };
 }
 const form = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
 
@@ -27,8 +31,9 @@ export function Radar() {
 
 const COLUMNS: [string, string][] = [['future_idea', 'أفكار'], ['in_production', 'قيد الإنتاج'], ['filmed', 'مصوّرة'], ['published', 'منشورة']];
 export function Topics() {
-  const { go, busy, status, act } = useApp();
-  const { data, send } = useData<any[]>('/topics');
+  const { go, busy, status, act, say } = useApp();
+  const { data, send, reload } = useData<any[]>('/topics');
+  const [cover, setCover] = useState<any>(); const [drag, setDrag] = useState<any>(); const [over, setOver] = useState<string>();
   const [dup, setDup] = useState<any>(); const [angles, setAngles] = useState<any[]>();
   if (!data) return null;
   const start = async (t: any) => {
@@ -36,6 +41,10 @@ export function Topics() {
     if (r.verdict !== 'clear') { setAngles(undefined); return setDup({ ...t, ...r }); }
     if (await send('POST', `/topics/${t.id}/move`, { status: 'in_production' })) go('studio', t.id);
   };
+  // Published is only reached by confirming a real post, so it never accepts a drop.
+  const takes = (k: string) => drag && k !== drag.status && k !== 'published' && drag.status !== 'published';
+  const drop = (k: string) => { const t = drag; setDrag(undefined); setOver(undefined); if (t.status === 'future_idea') return k === 'in_production' ? start(t) : say('ابدأ الإنتاج أول، وبعدها انقلها لـ «مصوّرة».'); send('POST', `/topics/${t.id}/move`, { status: k }); };
+  const target = (k: string) => ({ onDragOver: (e: DragEvent) => { if (takes(k)) { e.preventDefault(); setOver(k); } }, onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(undefined); }, onDrop: (e: DragEvent) => { e.preventDefault(); if (takes(k)) drop(k); } });
   return <><h1>بنك المواضيع</h1>
     <form className="inline" onSubmit={async (e) => { const f = e.currentTarget; const b = form(e); const r = await send('POST', '/topics', b); if (!r) return; f.reset(); setAngles(undefined); setDup(r.verdict !== 'clear' || r.comparison ? { ...b, ...r } : undefined); }}>
       <label>الفكرة<input name="title" required maxLength={200} /></label><label className="grow">الزاوية: شنو يستفيد المشاهد؟<input name="angle" required maxLength={1000} /></label><button disabled={busy}>ضيف الفكرة</button></form>
@@ -43,11 +52,16 @@ export function Topics() {
       {angles?.map((a) => <button key={a.title} className="row" onClick={async () => { if (await send('PATCH', `/topics/${dup.id}`, a)) setDup(undefined); }}><strong>{a.title}</strong><span>{a.angle}</span></button>)}
       <form className="inline" onSubmit={async (e) => { if (await send('POST', `/topics/${dup.id}/move`, { status: 'in_production', reason: form(e).reason })) go('studio', dup.id); }}>{dup.nearest && <><label className="grow">إذا تريد تكملها، اكتب السبب<input name="reason" required /></label><button>كمّل رغم التشابه</button></>}
         {status.ai && <button type="button" className="quiet" disabled={busy} onClick={() => act(async () => setAngles((await api('POST', `/topics/${dup.id}/angles`)).angles))}>اقترح 3 زوايا</button>}<button type="button" className="quiet" onClick={() => setDup(undefined)}>خليها فكرة</button></form></div>}
-    <div className="board">{COLUMNS.map(([k, label]) => { const list = data.filter((t) => t.status === k); return <section key={k}><h2>{label} <span>{list.length}</span></h2>
-      {list.map((t) => <article key={t.id}><h3>{t.title}</h3><p>{t.angle}</p><div className="tools">
-        {k === 'future_idea' && <button className="link" disabled={busy} onClick={() => start(t)}>ابدأ الإنتاج</button>}{k !== 'future_idea' && <button className="link" onClick={() => go('studio', t.id)}>افتح السكربت</button>}
+    <ol className={`stages ${drag ? 'dragging' : ''}`} aria-label="المراحل">{COLUMNS.map(([k, label]) => <li key={k} className={[over === k && 'over', takes(k) && 'takes'].filter(Boolean).join(' ')} {...target(k)}><button onClick={() => document.getElementById(`s-${k}`)?.scrollIntoView({ block: 'start' })}><i aria-hidden="true" />{label} <b>{data.filter((t) => t.status === k).length}</b></button></li>)}</ol>
+    <div className="shelves">{COLUMNS.map(([k, label]) => { const list = data.filter((t) => t.status === k); if (!list.length) return null; return <section key={k} id={`s-${k}`} className="shelf" {...target(k)}><h2>{label}</h2><ul>
+      {list.map((t) => <li key={t.id} className={drag?.id === t.id ? 'moving' : ''} draggable={k !== 'published'} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.title); setTimeout(() => setDrag(t)); }} onDragEnd={() => { setDrag(undefined); setOver(undefined); }}>
+        <button className="cover-btn" onClick={() => setCover(t)} aria-label={`غيّر غلاف ${t.title}`}><Cover spec={coverOf(t)} width={210} /></button>
+        <h3>{t.title}</h3><p>{t.angle}</p><div className="tools">
+        {k === 'future_idea' ? <button className="link" disabled={busy} onClick={() => start(t)}>ابدأ الإنتاج</button> : <button className="link" onClick={() => go('studio', t.id)}>افتح السكربت</button>}
         {t.source_url && <a className="link" href={t.source_url} target="_blank" rel="noreferrer">المصدر</a>}
-        {k === 'future_idea' && <button className="link" disabled={busy} onClick={() => send('POST', `/topics/${t.id}/archive`)}>أرشف</button>}</div></article>)}</section>; })}</div></>;
+        {k === 'future_idea' && <button className="link" disabled={busy} onClick={() => send('POST', `/topics/${t.id}/archive`)}>أرشف</button>}</div></li>)}</ul></section>; })}</div>
+    {!data.length && <p className="empty">اكتب أول فكرة فوق، ويطلع غلافها هنا مباشرة.</p>}
+    {cover && <CoverEditor topic={cover} onClose={(saved) => { setCover(undefined); if (saved) act(reload); }} />}</>;
 }
 
 const TABS: [string, string][] = [['all', 'الكل'], ['in_review', 'بالمراجعة'], ['scheduled', 'مجدولة'], ['published', 'منشورة']];
@@ -63,14 +77,14 @@ function Post({ p, send }: { p: any; send: ReturnType<typeof useData>['send'] })
   useEffect(() => { setBody(p.body); setTitle(p.title ?? ''); }, [p.body, p.title]);
   const dirty = body !== p.body || title !== (p.title ?? ''); const titled = ['pinterest', 'youtube'].includes(p.platform);
   const save = async () => { const r = await send('PATCH', `/posts/${p.id}`, { body, title: title || null }); if (r?.replaced.length) say(`القاموس بدّل: ${r.replaced.map((h: any) => `«${h.found}» بـ «${h.replacement}»`).join('، ')}. اقرأ الجملة وتأكد.`); };
-  return <article className="post"><header><h3>{p.topic}</h3><p>{PLATFORM[p.platform]}، {STATE[p.status]}{p.scheduled_at && p.status === 'scheduled' && ` ${when(p.scheduled_at)}`}</p></header>
-    <div>{titled && <label>العنوان<input value={title} disabled={live} onChange={(e) => setTitle(e.target.value)} /></label>}
+  return <article className="post"><Phone post={{ ...p, title }} body={body} />
+    <div><header><h3>{p.topic}</h3><p>{PLATFORM[p.platform]}، {STATE[p.status]}{p.scheduled_at && p.status === 'scheduled' && ` ${when(p.scheduled_at)}`}</p></header><Track status={p.status} />{titled && <label>العنوان<input value={title} disabled={live} onChange={(e) => setTitle(e.target.value)} /></label>}
       <label className="sr" htmlFor={`b${p.id}`}>نص المنشور</label><textarea id={`b${p.id}`} dir="auto" rows={Math.min(10, body.split('\n').length + 2)} value={body} disabled={live} onChange={(e) => setBody(e.target.value)} />
       {!dirty && p.hits.map((h: any, i: number) => <p key={i} className="hit">«{h.found}» {h.replacement ? <>بديلها «{h.replacement}». احفظ التبديل حتى تكمل.</> : h.action === 'warn' ? 'انتبه لهاي الكلمة' : 'كلمة ممنوعة، لازم تغيّرها'}</p>)}
       {!!p.stale && !live && <p className="hint">السكربت تغيّر بعد ما انكتب هذا المنشور. راجعه.</p>}
       <div className="tools">
         {dirty ? <button disabled={busy} onClick={save}>احفظ التعديل</button> : <>
-          {p.status === 'in_review' && (p.passed ? <button disabled={busy} onClick={() => send('POST', `/posts/${p.id}/approve`)}>موافق</button> : p.hits.some((h: any) => h.replacement) && <button disabled={busy} onClick={save}>طبّق البدائل</button>)}
+          {p.status === 'in_review' && (p.passed ? <><button className="approve" disabled={busy} onClick={() => send('POST', `/posts/${p.id}/approve`)}>موافق</button><SlideApprove disabled={busy} onDone={() => send('POST', `/posts/${p.id}/approve`)} /></> : p.hits.some((h: any) => h.replacement) && <button disabled={busy} onClick={save}>طبّق البدائل</button>)}
           {p.status === 'approved' && <><button disabled={busy} onClick={() => send('POST', `/posts/${p.id}/schedule`, { mode: 'now' })}>انشر هسه</button><button className="quiet" disabled={busy} onClick={() => send('POST', `/posts/${p.id}/schedule`, { mode: 'next_slot' })}>أقرب موعد فارغ</button>
             <form className="when" onSubmit={(e) => { const at = form(e).at!; send('POST', `/posts/${p.id}/schedule`, { mode: 'fixed', at: new Date(`${at}:00+03:00`).toISOString() }); }}><input type="datetime-local" name="at" required aria-label="وقت النشر بتوقيت بغداد" /><button className="quiet" disabled={busy}>جدول</button></form></>}
           {p.status === 'scheduled' && <><button className="quiet" onClick={() => navigator.clipboard.writeText([title, body].filter(Boolean).join('\n\n')).then(() => say('انسخ النص. الصقه بالتطبيق وانشر الفيديو.'), () => say('ما گدرت أنسخ. حدد النص وانسخه بيدك.'))}>انسخ النص</button>

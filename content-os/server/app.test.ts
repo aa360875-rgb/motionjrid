@@ -6,6 +6,10 @@ import { applyRules, type Rule } from './lexicon.ts';
 import { similarity, verdict } from './similarity.ts';
 import { fetchPublic, isPrivate, parseFeed } from './feeds.ts';
 import { nextSlot } from './schedule.ts';
+import { Database } from './sqlite.ts';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Model } from './model.ts';
 
 const rule = (r: Partial<Rule>): Rule => ({ id: 1, pattern: '', match_mode: 'word', action: 'replace', replacement: null, platform: null, enabled: 1, ...r });
@@ -130,6 +134,19 @@ test('without a key the app still works by hand', async () => {
   await call('POST', `/topics/${id}/hooks`, undefined, 503);
   await call('POST', `/topics/${id}/cards`, { kind: 'hook', ...card('هوك') });
   await call('POST', `/topics/${id}/posts`, { channel_id: 1, ai: false });
+});
+test('a cover choice is saved and older databases gain the column', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cos-')); const file = join(dir, 'a.db');
+  const old = new Database(file);
+  old.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8')); old.exec('PRAGMA user_version = 1');
+  old.exec(`INSERT INTO topics(title,angle,origin,created_at,updated_at) VALUES ('قديم','ز','manual','x','x')`); old.close();
+  openDb(file).close();
+  const db = openDb(file); app = buildApp(db, null);
+  await call('PATCH', '/topics/1/cover', { style: 2, text: 'غلاف' });
+  await call('PATCH', '/topics/1/cover', { style: 9, text: '' }, 400);
+  const [t] = await call('GET', '/topics');
+  assert.deepEqual([t.title, JSON.parse(t.cover)], ['قديم', { style: 2, text: 'غلاف' }]);
+  db.close(); rmSync(dir, { recursive: true });
 });
 test('other sites cannot drive the app', async () => {
   const send = (headers: Record<string, string>) => app.inject({ method: 'POST', url: '/api/v1/topics', headers, payload: { title: 'x', angle: 'y' } });

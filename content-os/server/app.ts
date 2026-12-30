@@ -66,14 +66,14 @@ export function buildApp(db: DB, model: Model | null, opts: { hosts?: string[]; 
   app.register(async (api) => {
     // ── Next step: the single thing the interface points at
     api.get('/next', async () => {
-      const post = (s: string) => one<{ id: number; title: string } | undefined>(`SELECT p.id, t.title FROM posts p JOIN topics t ON t.id=p.topic_id WHERE ${s} LIMIT 1`);
+      const post = (s: string) => one<{ id: number; title: string } | undefined>(`SELECT t.id, t.title FROM posts p JOIN topics t ON t.id=p.topic_id WHERE ${s} LIMIT 1`);
       const top = (s: string) => one<{ id: number; title: string } | undefined>(`SELECT id, title FROM topics WHERE archived_at IS NULL AND ${s} ORDER BY updated_at LIMIT 1`);
       let x;
-      if ((x = post(`p.status='scheduled' AND p.scheduled_at <= '${now()}'`))) return { screen: 'queue', text: `حان وقت نشر «${x.title}»` };
-      if ((x = post(`p.status='in_review'`))) return { screen: 'queue', text: `راجع منشور «${x.title}»` };
-      if ((x = top(`status='filmed' AND NOT EXISTS (SELECT 1 FROM posts WHERE topic_id=topics.id)`))) return { screen: 'studio', topic: x.id, text: `جهّز منشورات «${x.title}»` };
-      if ((x = top(`status='in_production'`))) return { screen: 'studio', topic: x.id, text: `كمّل سكربت «${x.title}»` };
-      if ((x = top(`status='future_idea'`))) return { screen: 'topics', text: `قرّر بفكرة «${x.title}»` };
+      if ((x = post(`p.status='scheduled' AND p.scheduled_at <= '${now()}'`))) return { screen: 'queue', cover: x.id, text: `حان وقت نشر «${x.title}»` };
+      if ((x = post(`p.status='in_review'`))) return { screen: 'queue', cover: x.id, text: `راجع منشور «${x.title}»` };
+      if ((x = top(`status='filmed' AND NOT EXISTS (SELECT 1 FROM posts WHERE topic_id=topics.id)`))) return { screen: 'studio', topic: x.id, cover: x.id, text: `جهّز منشورات «${x.title}»` };
+      if ((x = top(`status='in_production'`))) return { screen: 'studio', topic: x.id, cover: x.id, text: `كمّل سكربت «${x.title}»` };
+      if ((x = top(`status='future_idea'`))) return { screen: 'topics', cover: x.id, text: `قرّر بفكرة «${x.title}»` };
       return { screen: 'topics', text: 'ضيف أول فكرة' };
     });
     api.get('/status', async () => ({ ai: model !== null, channels: all('SELECT id, platform, handle, provider FROM channels WHERE enabled=1 ORDER BY id') }));
@@ -151,6 +151,10 @@ export function buildApp(db: DB, model: Model | null, opts: { hosts?: string[]; 
       const b = TopicBody.parse(req.body); const t = must('topics', id(req));
       run('UPDATE topics SET title=?, angle=?, updated_at=? WHERE id=?', b.title, b.angle, now(), t.id);
       return checkTopic({ id: t.id, ...b });
+    });
+    api.patch('/topics/:id/cover', async (req) => {
+      const b = z.object({ style: z.number().int().min(0).max(3), text: z.string().trim().max(120) }).parse(req.body);
+      run('UPDATE topics SET cover=? WHERE id=?', JSON.stringify(b), must('topics', id(req)).id); return {};
     });
     api.post('/topics/:id/check', async (req) => checkTopic(must('topics', id(req))));
     api.post('/topics/:id/angles', async (req) => {
@@ -277,7 +281,7 @@ export function buildApp(db: DB, model: Model | null, opts: { hosts?: string[]; 
     };
     api.get('/posts', async (req) => {
       const { tab } = z.object({ tab: z.enum(['all', 'in_review', 'scheduled', 'published']).default('all') }).parse(req.query);
-      return all(`SELECT p.id, p.topic_id, p.status, p.scheduled_at, p.published_at, p.permalink, t.title topic, t.status topic_status, c.platform, c.handle, v.title, v.body, k.passed, k.hits,
+      return all(`SELECT p.id, p.topic_id, p.status, p.scheduled_at, p.published_at, p.permalink, t.title topic, t.cover, c.platform, c.handle, v.title, v.body, k.passed, k.hits,
           EXISTS (SELECT 1 FROM json_each(v.source_revisions) j WHERE NOT EXISTS (SELECT 1 FROM cards x WHERE x.current_revision_id=j.value AND x.selected=1)) stale
         FROM posts p JOIN topics t ON t.id=p.topic_id JOIN channels c ON c.id=p.channel_id JOIN post_revisions v ON v.id=p.current_revision_id
         LEFT JOIN lexicon_checks k ON k.post_revision_id=v.id AND k.lexicon_version=(SELECT version FROM lexicon_state)

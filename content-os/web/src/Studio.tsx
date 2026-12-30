@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, PLATFORM } from './api.ts';
 import { useApp } from './App.tsx';
+import { CoverEditor } from './CoverEditor.tsx';
+import { Storyboard } from './Storyboard.tsx';
 
 type Visual = { type: string; cue: string };
 type Hit = { found: string; replacement: string | null; action: string };
 type Card = { id: number; kind: 'hook' | 'section' | 'cta'; selected: number; locked: number; linked: boolean; stale_because: number | null; spoken: string; on_screen: string | null; visuals: Visual[]; hits: Hit[] };
-type View = { topic: { id: number; title: string; angle: string; status: string }; cards: Card[]; verify?: string[] };
+type View = { topic: { id: number; title: string; angle: string; status: string; cover: string | null }; cards: Card[]; verify?: string[] };
 type Draft = Pick<Card, 'spoken' | 'on_screen' | 'visuals'>;
 const VISUAL: Record<string, string> = { broll: 'B-roll', screen: 'تسجيل شاشة', motion: 'موشن', talking_head: 'علي بالكادر' };
 const KIND = { hook: 'هوك', section: 'قسم', cta: 'دعوة التفاعل' };
@@ -13,7 +15,7 @@ const EMPTY: Draft = { spoken: '', on_screen: '', visuals: [] };
 
 export function Studio({ topicId }: { topicId?: number }) {
   const { act, go, status, busy, say } = useApp();
-  const [v, setV] = useState<View>(); const [list, setList] = useState<View['topic'][]>(); const [adding, setAdding] = useState<Card['kind']>();
+  const [v, setV] = useState<View>(); const [list, setList] = useState<View['topic'][]>(); const [adding, setAdding] = useState<Card['kind']>(); const [strip, setStrip] = useState(false); const [cover, setCover] = useState(false);
   const load = useCallback(() => act(async () => topicId ? setV(await api('GET', `/topics/${topicId}/studio`)) : setList((await api('GET', '/topics')).filter((t: any) => ['in_production', 'filmed'].includes(t.status)))), [act, topicId]);
   useEffect(() => { load(); }, [load]);
   const post = (path: string, body?: unknown) => act(async () => { const r = await api('POST', path, body); if (r.cards) setV(r); return r; });
@@ -31,18 +33,19 @@ export function Studio({ topicId }: { topicId?: number }) {
 
   return <>
     <header className="head"><div><h1>{v.topic.title}</h1><p>{v.topic.angle}</p></div>
-      <div className="tools"><a className="btn" href={`/api/v1/topics/${topicId}/brief`} download>نزّل ملف التصوير</a>
+      <div className="tools"><button className="quiet" onClick={() => setCover(true)}>الغلاف</button><a className="btn" href={`/api/v1/topics/${topicId}/brief`} download>نزّل ملف التصوير</a>
         {v.topic.status === 'in_production' && <button disabled={!hook} onClick={() => post(`/topics/${topicId}/move`, { status: 'filmed' }).then(load)}>صوّرته</button>}</div></header>
+    {cover && <CoverEditor topic={v.topic} onClose={(saved) => { setCover(false); if (saved) load(); }} />}
     {v.verify?.length ? <div className="verify"><strong>تأكد منها قبل التصوير</strong><ul>{v.verify.map((x) => <li key={x}>{x}</li>)}</ul></div> : null}
 
     <h2>الهوك</h2>
     {hooks.length > 0 && <div className="hooks" role="radiogroup" aria-label="اختيار الهوك">{hooks.map((c) => <button key={c.id} role="radio" aria-checked={!!c.selected} disabled={busy} onClick={() => post(`/cards/${c.id}/select`)}>{c.spoken}</button>)}</div>}
     <div className="tools"><button disabled={busy || !status.ai} onClick={() => post(`/topics/${topicId}/hooks`)}>{busy ? 'لحظة...' : 'اقترح 5 هوكات'}</button><button className="quiet" onClick={() => setAdding('hook')}>اكتب هوك</button></div>
-    {!status.ai && <p className="hint">اقتراحات Claude مطفية لأن المفتاح مو موجود بملف <bdi dir="ltr">.env</bdi>. الكتابة اليدوية شغّالة.</p>}
+    {!status.ai && <p className="hint">اقتراحات Claude مطفية لأن مفتاح API بعده ما مضاف. الكتابة اليدوية شغّالة.</p>}
     {adding === 'hook' && <Editor init={EMPTY} onSave={save('hook')} onCancel={() => setAdding(undefined)} />}
 
-    {hook && <><h2>السكربت</h2>
-      <div className="av"><div className="av-head"><span>اللي ينقال</span><span>اللي ينشاف</span></div>{row(hook, -1)}{body.map(row)}</div>
+    {hook && <><div className="script-head"><h2>السكربت</h2><div className="tabs"><button aria-pressed={!strip} onClick={() => setStrip(false)}>نص</button><button aria-pressed={strip} onClick={() => setStrip(true)}>لقطات</button></div></div>
+      {strip ? <Storyboard cards={[hook, ...body]} /> : <div className="av"><div className="av-head"><span>اللي ينقال</span><span>اللي ينشاف</span></div>{row(hook, -1)}{body.map(row)}</div>}
       {adding && adding !== 'hook' && <Editor init={EMPTY} onSave={save(adding)} onCancel={() => setAdding(undefined)} />}
       <div className="tools">{!body.length && <button disabled={busy || !status.ai} onClick={() => post(`/topics/${topicId}/draft`)}>{busy ? 'يكتب...' : 'اكتب مسودة السكربت'}</button>}
         <button className="quiet" onClick={() => setAdding('section')}>ضيف قسم</button>{!body.some((c) => c.kind === 'cta') && <button className="quiet" onClick={() => setAdding('cta')}>ضيف دعوة تفاعل</button>}</div>

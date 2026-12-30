@@ -25,5 +25,9 @@ export function openDb(path: string): DB {
       db.exec('PRAGMA user_version = 1');
     })();
   }
+  // Later schema changes, applied in order to databases that already hold work.
+  const migrations = ['ALTER TABLE topics ADD COLUMN cover TEXT CHECK (cover IS NULL OR json_valid(cover))'];
+  for (let v = db.prepare('PRAGMA user_version').value() as number; v <= migrations.length; v++)
+    db.transaction(() => { db.exec(migrations[v - 1]!); db.exec(`PRAGMA user_version = ${v + 1}`); })();
   return db;
 }

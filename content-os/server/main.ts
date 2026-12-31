@@ -2,8 +2,8 @@ import fastifyStatic from '@fastify/static';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.ts';
-import { openDb } from './db.ts';
-import { claude } from './model.ts';
+import { openDb } from './open.ts';
+import { claude } from './claude.ts';
 
 const model = claude();
 const app = buildApp(openDb(process.env.DB_PATH ?? 'data/content-os.db'), model, { hosts: process.env.ALLOWED_HOST ? [process.env.ALLOWED_HOST] : [] });

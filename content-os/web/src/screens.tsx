@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
-import { api, DAYS, PLATFORM, when } from './api.ts';
+import { api, dayOf, DAYS, PLATFORM, when } from './api.ts';
 import { useApp } from './App.tsx';
 import { Cover, coverOf } from './cover.tsx';
 import { CoverEditor } from './CoverEditor.tsx';
+import { useDraft } from './draft.ts';
 import { Phone, SlideApprove, Track } from './Preview.tsx';
+import { Sure } from './Sure.tsx';
 
 function useData<T>(path: string) {
   const { act } = useApp(); const [data, setData] = useState<T>();
-  const load = useCallback(() => act(async () => setData(await api<T>('GET', path))), [act, path]);
+  const load = useCallback(() => act(async () => setData(await api<T>('GET', path)), true), [act, path]);
   useEffect(() => { load(); }, [load]);
   const send = async (method: 'POST' | 'PATCH' | 'DELETE', p: string, body?: unknown) => { const r = await act(() => api(method, p, body)); if (r) await act(async () => setData(await api<T>('GET', path))); return r; };
   const reload = useCallback(async () => setData(await api<T>('GET', path)), [path]);
@@ -21,12 +23,14 @@ export function Radar() {
   if (!data) return null;
   const promote = async (id: number, rewrite: boolean) => { const r = await send('POST', `/items/${id}/promote`, { rewrite }); if (r) { say(r.verify.length ? `صارت فكرة. تأكد من: ${r.verify.join('، ')}` : 'صارت فكرة ببنك المواضيع.'); go('topics'); } };
   return <><h1>الرادار</h1>
-    <form className="inline" onSubmit={async (e) => { const f = e.currentTarget; if (await send('POST', '/sources', form(e))) f.reset(); }}>
-      <label>اسم المصدر<input name="name" required /></label><label>رابط RSS<input name="url" type="url" dir="ltr" required placeholder="https://" /></label><button disabled={busy}>ضيف المصدر</button></form>
-    {data.sources.length > 0 && <ul className="chips">{data.sources.map((s) => <li key={s.id}>{s.name}{s.fail_count > 0 && ' (ما ينقرأ)'} <button className="link" disabled={busy} onClick={() => send('POST', `/sources/${s.id}/fetch`)}>حدّث</button> <button className="link" onClick={() => confirm('تحذف المصدر وأخباره؟') && send('DELETE', `/sources/${s.id}`)}>احذف</button></li>)}</ul>}
+    {status.feeds && <form className="inline" onSubmit={async (e) => { const f = e.currentTarget; if (await send('POST', '/sources', form(e))) f.reset(); }}>
+      <label>اسم المصدر<input name="name" required /></label><label>رابط RSS<input name="url" type="url" dir="ltr" required placeholder="https://" /></label><button disabled={busy}>ضيف المصدر</button></form>}
+    {status.search && <form className="inline" onSubmit={async (e) => { const r = await send('POST', '/radar/search', form(e)); if (r) say(r.added ? `الأخبار الجديدة: ${r.added}. افتح المصدر قبل ما تعتمد على أي معلومة.` : 'نفس الأخبار الموجودة، ماكو جديد.'); }}>
+      <label className="grow">عن شنو تدوّر؟<input name="about" required maxLength={200} defaultValue="Windows وApple وأدوات AI للطلاب والألعاب" /></label><button disabled={busy}>{busy ? 'يبحث بالويب...' : 'جيب أخبار اليوم'}</button></form>}
+    {data.sources.length > 0 && <ul className="chips">{data.sources.map((s) => <li key={s.id}>{s.name}{s.fail_count > 0 && ' (ما ينقرأ)'} {status.feeds && s.kind === 'rss' && <button className="link" disabled={busy} onClick={() => send('POST', `/sources/${s.id}/fetch`)}>حدّث</button>} <Sure ask="أكيد؟ احذفه ويّا أخباره" disabled={busy} onYes={() => send('DELETE', `/sources/${s.id}`)} /></li>)}</ul>}
     {data.items.length ? <ul className="rows">{data.items.map((i) => <li key={i.id} className="item"><a href={i.url} target="_blank" rel="noreferrer" dir="auto">{i.title}</a><p dir="auto">{i.excerpt}</p>
-      <div className="tools"><span className="hint">{i.source}{i.published_at && `، ${when(i.published_at)}`}</span><button className="link" disabled={busy || !status.ai} onClick={() => promote(i.id, true)}>اكتبها بأسلوبي</button><button className="link" disabled={busy} onClick={() => promote(i.id, false)}>حوّلها لفكرة</button><button className="link" disabled={busy} onClick={() => send('POST', `/items/${i.id}/dismiss`)}>تجاهل</button></div></li>)}</ul>
-      : <p className="empty">{data.sources.length ? 'ماكو أخبار جديدة. حدّث المصادر أو ضيف غيرها.' : 'ضيف أول مصدر RSS حتى تطلع الأخبار هنا.'}</p>}</>;
+      <div className="tools"><span className="hint">{i.source}{i.published_at && `، ${dayOf(i.published_at)}`}</span><button className="link" disabled={busy || !status.ai} onClick={() => promote(i.id, true)}>اكتبها بأسلوبي</button><button className="link" disabled={busy} onClick={() => promote(i.id, false)}>حوّلها لفكرة</button><button className="link" disabled={busy} onClick={() => send('POST', `/items/${i.id}/dismiss`)}>تجاهل</button></div></li>)}</ul>
+      : <p className="empty">{status.search ? 'اكتب المواضيع اللي تهمك، وClaude يدوّر على أخبارها ويجيبها هنا ويّا مصادرها.' : !status.feeds ? 'بحث الأخبار يحتاج موافقتك على استعمال Claude. إذا ما طلع زر البحث، حدّث الصفحة.' : data.sources.length ? 'ماكو أخبار جديدة. حدّث المصادر أو ضيف غيرها.' : 'ضيف أول مصدر RSS حتى تطلع الأخبار هنا.'}</p>}</>;
 }
 
 const COLUMNS: [string, string][] = [['future_idea', 'أفكار'], ['in_production', 'قيد الإنتاج'], ['filmed', 'مصوّرة'], ['published', 'منشورة']];
@@ -35,7 +39,14 @@ export function Topics() {
   const { data, send, reload } = useData<any[]>('/topics');
   const [cover, setCover] = useState<any>(); const [drag, setDrag] = useState<any>(); const [over, setOver] = useState<string>();
   const [dup, setDup] = useState<any>(); const [angles, setAngles] = useState<any[]>();
+  const [paste, setPaste] = useDraft<{ title: string; text: string }>('paste');
   if (!data) return null;
+  const importScript = async () => {
+    const r = await send('POST', '/scripts', paste); if (!r) return;
+    const title = paste!.title; setPaste(undefined);
+    if (r.verdict === 'clear') { say(`انقسم السكربت إلى ${r.cards} كارت. راجع التقسيم.`); return go('studio', r.id); }
+    setAngles(undefined); setDup({ title, ...r });
+  };
   const start = async (t: any) => {
     const r = await send('POST', `/topics/${t.id}/check`); if (!r) return;
     if (r.verdict !== 'clear') { setAngles(undefined); return setDup({ ...t, ...r }); }
@@ -48,6 +59,12 @@ export function Topics() {
   return <><h1>بنك المواضيع</h1>
     <form className="inline" onSubmit={async (e) => { const f = e.currentTarget; const b = form(e); const r = await send('POST', '/topics', b); if (!r) return; f.reset(); setAngles(undefined); setDup(r.verdict !== 'clear' || r.comparison ? { ...b, ...r } : undefined); }}>
       <label>الفكرة<input name="title" required maxLength={200} /></label><label className="grow">الزاوية: شنو يستفيد المشاهد؟<input name="angle" required maxLength={1000} /></label><button disabled={busy}>ضيف الفكرة</button></form>
+    {!paste ? <button className="quiet paste-open" onClick={() => setPaste({ title: '', text: '' })}>عندي سكربت جاهز، ألصقه</button>
+      : <form className="editor paste" onSubmit={(e) => { e.preventDefault(); importScript(); }}><h2>الصق السكربت كامل</h2>
+        <label>عنوان الفيديو<input required autoFocus maxLength={200} value={paste.title} onChange={(e) => setPaste({ ...paste, title: e.target.value })} /></label>
+        <label>السكربت<textarea required rows={10} maxLength={20000} value={paste.text} onChange={(e) => setPaste({ ...paste, text: e.target.value })} /></label>
+        <p className="hint">كلامك ما يتغيّر. ينقسم حسب عناوينه (هوك، مشهد، خاتمة)، وإذا بلا عناوين حسب الأسطر الفارغة.</p>
+        <div className="tools"><button disabled={busy}>قسّمه إلى كارتات</button><button type="button" className="quiet" onClick={() => setPaste(undefined)}>إلغاء</button></div></form>}
     {dup && <div className="dup" role="alert"><p>{dup.nearest && <>«{dup.title}» {dup.verdict === 'duplicate' ? 'مكررة تقريباً' : 'قريبة'} من «{dup.nearest.title}». </>}{dup.comparison && 'هاي صيغة مقارنة، وأنت تتجنبها.'}</p>
       {angles?.map((a) => <button key={a.title} className="row" onClick={async () => { if (await send('PATCH', `/topics/${dup.id}`, a)) setDup(undefined); }}><strong>{a.title}</strong><span>{a.angle}</span></button>)}
       <form className="inline" onSubmit={async (e) => { if (await send('POST', `/topics/${dup.id}/move`, { status: 'in_production', reason: form(e).reason })) go('studio', dup.id); }}>{dup.nearest && <><label className="grow">إذا تريد تكملها، اكتب السبب<input name="reason" required /></label><button>كمّل رغم التشابه</button></>}
@@ -73,8 +90,9 @@ export function Queue() {
     {data && (data.length ? data.map((p) => <Post key={p.id} p={p} send={send} />) : <p className="empty">ماكو منشورات هنا. جهّز منشور من الاستوديو بعد ما تختار الهوك.</p>)}</>;
 }
 function Post({ p, send }: { p: any; send: ReturnType<typeof useData>['send'] }) {
-  const { say, busy } = useApp(); const [body, setBody] = useState(p.body), [title, setTitle] = useState(p.title ?? ''); const live = p.status === 'published';
-  useEffect(() => { setBody(p.body); setTitle(p.title ?? ''); }, [p.body, p.title]);
+  const { say, busy } = useApp(); const [draft, setDraft] = useDraft<{ from: number; body: string; title: string }>(`post-${p.id}`);
+  const { body, title } = draft?.from === p.revision ? draft! : { body: p.body as string, title: (p.title ?? '') as string };
+  const setBody = (b: string) => setDraft({ from: p.revision, body: b, title }), setTitle = (t: string) => setDraft({ from: p.revision, body, title: t }); const live = p.status === 'published';
   const dirty = body !== p.body || title !== (p.title ?? ''); const titled = ['pinterest', 'youtube'].includes(p.platform);
   const save = async () => { const r = await send('PATCH', `/posts/${p.id}`, { body, title: title || null }); if (r?.replaced.length) say(`القاموس بدّل: ${r.replaced.map((h: any) => `«${h.found}» بـ «${h.replacement}»`).join('، ')}. اقرأ الجملة وتأكد.`); };
   return <article className="post"><Phone post={{ ...p, title }} body={body} />
@@ -89,7 +107,7 @@ function Post({ p, send }: { p: any; send: ReturnType<typeof useData>['send'] })
             <form className="when" onSubmit={(e) => { const at = form(e).at!; send('POST', `/posts/${p.id}/schedule`, { mode: 'fixed', at: new Date(`${at}:00+03:00`).toISOString() }); }}><input type="datetime-local" name="at" required aria-label="وقت النشر بتوقيت بغداد" /><button className="quiet" disabled={busy}>جدول</button></form></>}
           {p.status === 'scheduled' && <><button className="quiet" onClick={() => navigator.clipboard.writeText([title, body].filter(Boolean).join('\n\n')).then(() => say('انسخ النص. الصقه بالتطبيق وانشر الفيديو.'), () => say('ما گدرت أنسخ. حدد النص وانسخه بيدك.'))}>انسخ النص</button>
             <form className="when" onSubmit={(e) => send('POST', `/posts/${p.id}/published`, form(e))}><input name="permalink" type="url" dir="ltr" required placeholder="رابط المنشور بعد النشر" aria-label="رابط المنشور" /><button disabled={busy}>نشرته</button></form><button className="link" disabled={busy} onClick={() => send('POST', `/posts/${p.id}/unschedule`)}>ألغِ الجدولة</button></>}</>}
-        {live ? <a className="link" href={p.permalink} target="_blank" rel="noreferrer">افتح المنشور</a> : <button className="link" disabled={busy} onClick={() => confirm('تحذف المنشور؟') && send('DELETE', `/posts/${p.id}`)}>احذف</button>}</div></div></article>;
+        {live ? <a className="link" href={p.permalink} target="_blank" rel="noreferrer">افتح المنشور</a> : <Sure ask="أكيد؟ احذف المنشور" disabled={busy} onYes={() => send('DELETE', `/posts/${p.id}`)} />}</div></div></article>;
 }
 
 export function Growth() {

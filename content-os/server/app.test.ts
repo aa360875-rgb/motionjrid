@@ -1,10 +1,12 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb } from './db.ts';
+import { openDb } from './open.ts';
 import { buildApp } from './app.ts';
 import { applyRules, type Rule } from './lexicon.ts';
 import { similarity, verdict } from './similarity.ts';
-import { fetchPublic, isPrivate, parseFeed } from './feeds.ts';
+import { fetchPublic, isPrivate } from './fetch.ts';
+import { parseFeed } from './feeds.ts';
+import { parseScript } from './script.ts';
 import { nextSlot } from './schedule.ts';
 import { Database } from './sqlite.ts';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -153,4 +155,22 @@ test('other sites cannot drive the app', async () => {
   assert.equal((await send({ host: 'evil.com' })).statusCode, 403);
   assert.equal((await send({ host: 'localhost', origin: 'https://evil.com' })).statusCode, 403);
   assert.equal((await send({ host: 'localhost:4310', origin: 'http://localhost:4310' })).statusCode, 200);
+});
+
+test('a pasted script becomes cards without losing or changing its words', async () => {
+  const short = (t: string) => parseScript(t).map((p) => [p.kind, p.spoken, p.on_screen, p.visuals.map((v) => `${v.type}:${v.cue}`).join()]);
+  assert.deepEqual(short('# سكربت: تنظيف الويندوز\n\n**الهوك (0-3 ثواني):**\n"لابتوبك بطيء؟"\n\n[تسجيل شاشة لمدير المهام]\n\n**المشهد 1:**\nافتح الإعدادات\nنص على الشاشة: Storage\n\n### الخطوة 2: فعّلها\nاللقطة: علي بالكادر\n\n---\n**CTA:**\nتابعني'), [
+    ['hook', 'لابتوبك بطيء؟', null, 'screen:تسجيل شاشة لمدير المهام'], ['section', 'افتح الإعدادات', 'Storage', ''],
+    ['section', 'فعّلها', null, 'talking_head:علي بالكادر'], ['cta', 'تابعني', null, '']]);
+  assert.deepEqual(short('لابتوبك بطيء؟\n\nالمشكلة مو من الرام: المشكلة من الـ startup.\n\nالحل بسيط\n\nتابعني'), [
+    ['hook', 'لابتوبك بطيء؟', null, ''], ['section', 'المشكلة مو من الرام: المشكلة من الـ startup.', null, ''], ['section', 'الحل بسيط', null, ''], ['cta', 'تابعني', null, '']]);
+  assert.deepEqual(short('| الوقت | المشهد | الكلام | نص الشاشة |\n|---|---|---|---|\n| 0-3 | علي للكاميرا | لابتوبك بطيء؟ | بطيء؟ |\n| 3-10 | تسجيل شاشة | افتح الإعدادات | |\n| CTA | علي | تابعني | |').map((x) => x.slice(0, 3)), [
+    ['hook', 'لابتوبك بطيء؟', 'بطيء؟'], ['section', 'افتح الإعدادات', null], ['cta', 'تابعني', null]]);
+  start(null);
+  const r = await call('POST', '/scripts', { title: 'تسريع الويندوز', text: 'الهوك: لابتوبك بطيء؟\n\nالقسم الأول: افتح الإعدادات\n\nالخاتمة: تابعني' });
+  assert.equal(r.cards, 3); assert.equal(r.verdict, 'clear');
+  const v = await call('GET', `/topics/${r.id}/studio`);
+  assert.equal(v.topic.status, 'in_production');
+  assert.deepEqual(v.cards.map((c: any) => [c.kind, c.linked]), [['hook', true], ['section', true], ['cta', false]]);
+  assert.equal((await call('POST', '/scripts', { title: 'تسريع الويندوز', text: 'لابتوبك بطيء؟' })).verdict, 'duplicate');
 });

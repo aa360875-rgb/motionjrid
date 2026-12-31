@@ -9,7 +9,7 @@ const clock = (iso: string) => new Date(new Date(iso).getTime() + 3 * 3600_000).
 export function Today() {
   const { next, act, go } = useApp();
   const [data, setData] = useState<{ topics: any[]; posts: any[] }>();
-  const load = useCallback(() => act(async () => setData({ topics: await api('GET', '/topics'), posts: await api('GET', '/posts') })), [act]);
+  const load = useCallback(() => act(async () => setData({ topics: await api('GET', '/topics'), posts: await api('GET', '/posts') }), true), [act]);
   useEffect(() => { load(); }, [load]);
   if (!data || !next) return null;
   const topic = data.topics.find((t) => t.id === next.cover);

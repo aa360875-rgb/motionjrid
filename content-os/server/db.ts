@@ -1,19 +1,15 @@
-import { Database } from './sqlite.ts';
-import { readFileSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import type { Database } from './sqlite.ts';
 import { PROMPTS } from './prompts.ts';
 
 export type DB = Database;
 export const now = () => new Date().toISOString();
 
-export function openDb(path: string): DB {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-  const db = new Database(path);
+/** Creates the tables in an empty database, or brings an older one up to date. */
+export function prepareDb(db: DB, schema: string): DB {
   db.exec('PRAGMA foreign_keys = ON');
-  db.exec('PRAGMA journal_mode = WAL');
   if (db.prepare('PRAGMA user_version').value() === 0) {
     db.transaction(() => {
-      db.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+      db.exec(schema);
       for (const platform of ['instagram', 'tiktok'])
         db.prepare(`INSERT INTO channels(platform,handle,provider) VALUES (?,'a1i.tech','manual')`).run(platform);
       for (const [key, body] of Object.entries(PROMPTS)) {

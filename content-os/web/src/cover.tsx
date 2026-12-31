@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DOT, STROKES } from './logo.ts';
+import { saveFile } from './transport.ts';
 
 const BONE = '#EEEAE0', INK = '#0D1B16', LIME = '#C8F135', FIBER = '#8A978F';
 const W = 1080, H = 1920;
@@ -100,7 +101,5 @@ export async function downloadCover(spec: CoverSpec) {
   drawCover(el.getContext('2d')!, spec, LIME);
   const blob = await new Promise<Blob | null>((r) => el.toBlob(r, 'image/png'));
   if (!blob) throw new Error('ما گدرت أطلع الصورة.');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = `${spec.text.replace(/[\\/:*?"<>|]/g, '').slice(0, 60)}.png`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  await saveFile(`${spec.text.replace(/[\\/:*?"<>|\n]/g, ' ').trim().slice(0, 60) || 'cover'}.png`, blob);
 }

@@ -44,3 +44,16 @@ npm start          # http://localhost:4310
 - **السحب:** اسحب غلاف الموضوع على المرحلة الثانية بشريط المراحل. «منشورة» ما تنوصل بالسحب، بس بتأكيد النشر من الطابور.
 - **اللقطات:** بالاستوديو، تشوف السكربت كشريط لقطات. المدة تقديرية حسب سرعة حچيك اللي تكتبها.
 - **الكيبورد:** `Ctrl+K` يفتح البحث. **الليلي:** من أسفل القائمة.
+
+## Hosted version
+
+`npm run build:hosted` folds the whole app into one page, `dist/hosted/index.html`, for publishing as a claude.ai artifact. The page runs the same routes as the server (`server/routes.ts`) on SQLite compiled to JavaScript, and `web/src/hosted/` supplies what a browser lacks:
+
+| Computer version | Hosted version |
+|---|---|
+| Database file on disk | Compressed copy in the page's `db` store, last 5 earlier copies kept |
+| `ANTHROPIC_API_KEY` | The viewer's own Claude account (`sample`) |
+| RSS sources | Web search by Claude |
+| Browser download | `downloads` capability |
+
+It needs these capabilities declared: `db`, `sample` (with `webSearch`), `downloads`. The two versions do not share data.

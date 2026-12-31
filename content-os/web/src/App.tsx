@@ -33,6 +33,7 @@ export function App() {
   useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); setFind(true); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   const refresh = useCallback(async () => { try { setStatus(await api('GET', '/status')); setNext(await api('GET', '/next')); } catch (e) { setNote((e as Error).message); } }, []);
   useEffect(() => { refresh(); const f = () => setRoute(fromHash()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, [refresh]);
+  useLayoutEffect(() => { scrollTo(0, 0); }, [route.screen, route.topic]);
   useEffect(() => { const t = setTimeout(() => setSlow(true), 10_000); return () => clearTimeout(t); }, []);
   // Another device saved something: show it, unless that would take a field away from under the writer's hands.
   useEffect(() => onOutsideChange(() => {
@@ -72,7 +73,7 @@ function Rail({ current, next, go, night, onNight, onFind }: { current: string; 
     const draw = () => {
       const item = rail.current?.querySelector(`[data-key="${next}"]`);
       if (!item || !dot.current || innerWidth <= 860) return setTrace(undefined);
-      const r = rail.current!.getBoundingClientRect(), a = dot.current.getBoundingClientRect(), b = item.getBoundingClientRect();
+      const box = rail.current!.getBoundingClientRect(), r = { left: box.left, top: box.top - rail.current!.scrollTop }, a = dot.current.getBoundingClientRect(), b = item.getBoundingClientRect();
       const x = a.left + a.width / 2 - r.left, y = a.top - r.top, edge = 14, ty = b.top + b.height / 2 - r.top, end = b.left - r.left + 16;
       setTrace({ d: `M${x} ${y}V${y - 6}L${x - 10} ${y - 16}H${edge + 12}L${edge} ${y - 4}V${ty - (end - edge)}L${end} ${ty}`, x: end, y: ty });
     };

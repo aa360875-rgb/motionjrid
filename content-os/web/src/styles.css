@@ -19,7 +19,7 @@ h3 { font-size: 1rem; font-weight: 700; line-height: 1.55; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .rail { background: var(--ink); color: var(--ground); position: sticky; top: 0; height: 100vh; padding: 44px 26px; isolation: isolate; }
-.logo { display: block; width: 158px; }
+.logo { display: block; flex: none; width: 158px; }
 .logo path { fill: none; stroke: var(--ground); stroke-width: 12.6; stroke-linecap: round; stroke-linejoin: round; }
 .logo circle { fill: var(--lime); stroke: var(--ground); }
 .rail ul { margin-top: 56px; display: grid; gap: 4px; }
@@ -97,7 +97,9 @@ table { width: 100%; max-width: 760px; border-collapse: collapse; margin-top: 26
 .note { position: fixed; bottom: 22px; right: 50%; transform: translateX(50%); width: max-content; max-width: min(620px, calc(100vw - 32px)); background: var(--ink); color: var(--ground); padding: 12px 20px; display: flex; gap: 20px; align-items: center; z-index: 9; box-shadow: 0 0 0 3px var(--ground); } .note[hidden] { display: none; } .note button { padding: 4px 14px; background: var(--ground); color: var(--ink); }
 
 .icon { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.rail { display: flex; flex-direction: column; overflow-y: auto; }
+.rail { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+/* A laptop window under the viewer's own bars is short: tighten the rail so every item still shows. */
+@media (min-width: 861px) and (max-height: 760px) { .rail { padding-block: 24px 18px; } .rail ul { margin-top: 26px; gap: 2px; } .rail li button { padding-block: 5px; } .rail .rail-tools { padding-top: 12px; gap: 0; } .rail .rail-tools button { padding-block: 5px; } }
 .rail li button { display: flex; align-items: center; gap: 12px; }
 .trace .case { stroke: var(--ink); stroke-width: 2.5; } [data-theme=dark] .trace .case { stroke: var(--substrate); stroke-width: 7; stroke-linecap: round; }
 [data-theme=dark] .trace circle { stroke: var(--substrate); fill: var(--lime); }

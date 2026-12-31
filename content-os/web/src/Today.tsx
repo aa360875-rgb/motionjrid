@@ -22,6 +22,6 @@ export function Today() {
     </section>
     <section aria-label="أسبوعك"><ol className="week">{week.map((d, i) => { const posts = data.posts.filter((p) => at(p) && day(at(p)) === d); return <li key={d} className={posts.length ? 'busy' : ''}>
       <span>{i === 0 ? 'اليوم' : DAYS[new Date(d).getUTCDay()]}</span><i aria-hidden="true" />
-      {posts.length ? posts.map((p) => <button key={p.id} className="link" onClick={() => go('queue')}>{PLATFORM[p.platform]} <bdi>{clock(at(p))}</bdi>{p.status === 'published' && '، انتشر'}</button>) : <small>فارغ</small>}</li>; })}</ol></section>
+      {posts.length ? posts.map((p) => <button data-see key={p.id} className="link" onClick={() => go('queue')}>{PLATFORM[p.platform]} <bdi>{clock(at(p))}</bdi>{p.status === 'published' && '، انتشر'}</button>) : <small>فارغ</small>}</li>; })}</ol></section>
   </div>;
 }

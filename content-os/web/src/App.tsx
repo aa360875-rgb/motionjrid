@@ -9,7 +9,7 @@ import { Studio } from './Studio.tsx';
 import { Today } from './Today.tsx';
 import { HOSTED, onOutsideChange } from './transport.ts';
 
-export type Status = { ai: boolean; feeds: boolean; search: boolean; channels: { id: number; platform: string; handle: string }[] };
+export type Status = { ai: boolean; feeds: boolean; search: boolean; /** Shared with someone who may only look. */ view?: boolean; channels: { id: number; platform: string; handle: string }[] };
 type Next = { screen: string; text: string; topic?: number; cover?: number };
 type Ctx = { status: Status; next?: Next; /** `loading` marks a screen filling itself, which must not wipe a message the creator has not read. */
   act: <T>(work: () => Promise<T>, loading?: boolean) => Promise<T | undefined>; say: (m: string) => void; go: (screen: string, topic?: number) => void; busy: boolean };
@@ -34,6 +34,8 @@ export function App() {
   const refresh = useCallback(async () => { try { setStatus(await api('GET', '/status')); setNext(await api('GET', '/next')); } catch (e) { setNote((e as Error).message); } }, []);
   useEffect(() => { refresh(); const f = () => setRoute(fromHash()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, [refresh]);
   useLayoutEffect(() => { scrollTo(0, 0); }, [route.screen, route.topic]);
+  // Styles hide every control inside main except those marked data-see, so a new button stays hidden from viewers until it is marked.
+  useLayoutEffect(() => { document.documentElement.toggleAttribute('data-view', !!status?.view); }, [status?.view]);
   useEffect(() => { const t = setTimeout(() => setSlow(true), 10_000); return () => clearTimeout(t); }, []);
   // Another device saved something: show it, unless that would take a field away from under the writer's hands.
   useEffect(() => onOutsideChange(() => {
@@ -53,9 +55,10 @@ export function App() {
   return (
     <AppContext.Provider value={{ status, next, act, say: setNote, go, busy: busy > 0 }}>
       <Intro />
-      <Rail current={route.screen} next={next?.screen} go={go} night={night} onNight={flip} onFind={() => setFind(true)} />
+      <Rail view={status.view} current={route.screen} next={next?.screen} go={go} night={night} onNight={flip} onFind={() => setFind(true)} />
       <main aria-busy={busy > 0}>
-        {next && route.screen !== 'today' && <button className="next" onClick={() => go(next.screen, next.topic)}><span>الخطوة الجاية</span> {next.text}</button>}
+        {status.view && <p className="viewing">أنت تشوف الخطة للعرض فقط.</p>}
+        {next && route.screen !== 'today' && !status.view && <button className="next" onClick={() => go(next.screen, next.topic)}><span>الخطوة الجاية</span> {next.text}</button>}
         {Screen ? <Screen key={fresh} /> : <Studio key={`${route.topic}-${fresh}`} topicId={route.topic} />}
       </main>
       <Dock current={route.screen} next={next?.screen} go={go} />
@@ -66,7 +69,7 @@ export function App() {
 }
 
 /** The dot of the "i" is the only lime in the layout; its trace runs to the screen that holds the next step. */
-function Rail({ current, next, go, night, onNight, onFind }: { current: string; next?: string; go: Ctx['go']; night: boolean; onNight: () => void; onFind: () => void }) {
+function Rail({ view, current, next, go, night, onNight, onFind }: { view?: boolean; current: string; next?: string; go: Ctx['go']; night: boolean; onNight: () => void; onFind: () => void }) {
   const rail = useRef<HTMLElement>(null), dot = useRef<SVGCircleElement>(null);
   const [trace, setTrace] = useState<{ d: string; x: number; y: number }>();
   useLayoutEffect(() => {
@@ -88,7 +91,7 @@ function Rail({ current, next, go, night, onNight, onFind }: { current: string; 
       <ul>{NAV.map(([k, label]) => <li key={k}><button data-key={k} className={next === k ? 'is-next' : ''} aria-current={current === k ? 'page' : undefined} onClick={() => go(k)}><Icon name={k} />{label}</button></li>)}</ul>
       <div className="rail-tools"><button onClick={onFind}><Icon name="search" /><span>بحث</span><kbd dir="ltr">Ctrl K</kbd></button>
         <button onClick={onNight} aria-pressed={night} aria-label="الوضع الليلي"><Icon name={night ? 'sun' : 'moon'} /><span>{night ? 'نهاري' : 'ليلي'}</span></button>
-        {HOSTED && createElement('claude-share')}</div>
+        {HOSTED && !view && createElement('claude-share')}</div>
     </nav>
   );
 }

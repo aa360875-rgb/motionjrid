@@ -22,8 +22,11 @@ const on = (method: string) => (path: string, handler: Handler) => {
 };
 
 let model: Model | null = null, search: ReturnType<typeof viewerSearch> | null = null;
+/** Someone the page was shared with reads it. Only its owner writes; the cloud store enforces the same rule. */
+let view = false;
 const boot = (async () => {
-  const cloud = await use('db');
+  const [cloud, user] = await Promise.all([use('db'), use('user')]);
+  if (user) view = !(await user.isOwner());
   if (!cloud) throw new Error('ما گدرت أوصل لبياناتك. افتح الرابط وأنت مسجّل دخول بحسابك على claude.ai.');
   const db = await Database.create();
   const store = new Store(cloud, db, () => { prepareDb(db as unknown as DB, schema); }, announce);
@@ -42,6 +45,7 @@ use('sample').then(async (sample) => {
 
 export async function request(method: string, path: string, body?: unknown): Promise<{ ok: boolean; data: any }> {
   const store = await boot;
+  if (view && method !== 'GET') return { ok: false, data: { error: 'هاي الصفحة للعرض فقط، ما ينحفظ بيها تغيير.' } };
   const url = new URL(path, 'https://app.invalid');
   // Fixed paths win over patterns, as they do in Fastify.
   const hit = table.filter((r) => r.method === method && r.pattern.test(url.pathname)).sort((a, b) => a.names.length - b.names.length)[0];
@@ -50,7 +54,7 @@ export async function request(method: string, path: string, body?: unknown): Pro
   try {
     const data = await hit.handler({ params: Object.fromEntries(hit.names.map((n, i) => [n, values[i]])), query: Object.fromEntries(url.searchParams), body: body === undefined ? undefined : structuredClone(body) }, { header: () => {} });
     if (method !== 'GET') await store.save();
-    return { ok: true, data };
+    return { ok: true, data: path === '/status' ? { ...data as object, view } : data };
   } catch (e) {
     const known = failure(e);
     if (!known) console.error(method, path, e);

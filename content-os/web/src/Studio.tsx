@@ -26,7 +26,7 @@ export function Studio({ topicId }: { topicId?: number }) {
 
   if (!topicId) return <>
     <h1>الاستوديو</h1>
-    {list?.length ? <ul className="rows">{list.map((t) => <li key={t.id}><button className="row" onClick={() => go('studio', t.id)}><strong>{t.title}</strong><span>{t.angle}</span></button></li>)}</ul>
+    {list?.length ? <ul className="rows">{list.map((t) => <li key={t.id}><button data-see className="row" onClick={() => go('studio', t.id)}><strong>{t.title}</strong><span>{t.angle}</span></button></li>)}</ul>
       : list && <div className="empty"><p>ماكو موضوع قيد الإنتاج. انقل فكرة من بنك المواضيع حتى تبدي تكتب.</p><button onClick={() => go('topics')}>افتح بنك المواضيع</button></div>}
   </>;
   if (!v) return null;
@@ -39,7 +39,7 @@ export function Studio({ topicId }: { topicId?: number }) {
 
   return <>
     <header className="head"><div><h1>{v.topic.title}</h1><p>{v.topic.angle}</p></div>
-      <div className="tools"><button className="quiet" onClick={() => setCover(true)}>الغلاف</button><button className="quiet" onClick={() => act(async () => { await saveFile(`brief-${topicId}.json`, new Blob([JSON.stringify(await api('GET', `/topics/${topicId}/brief`), null, 2)], { type: 'application/json' })); return true; })}>نزّل ملف التصوير</button>
+      <div className="tools"><button className="quiet" onClick={() => setCover(true)}>الغلاف</button><button data-see className="quiet" onClick={() => act(async () => { await saveFile(`brief-${topicId}.json`, new Blob([JSON.stringify(await api('GET', `/topics/${topicId}/brief`), null, 2)], { type: 'application/json' })); return true; })}>نزّل ملف التصوير</button>
         {v.topic.status === 'in_production' && <button disabled={!hook} onClick={() => post(`/topics/${topicId}/move`, { status: 'filmed' }).then(load)}>صوّرته</button>}</div></header>
     {cover && <CoverEditor topic={v.topic} onClose={(saved) => { setCover(false); if (saved) load(); }} />}
     {plan && <section className="plan" aria-label="خطة الفيديو"><p className="hint">{[plan.category, plan.format, plan.priority].filter(Boolean).join('، ')}</p>
@@ -50,17 +50,17 @@ export function Studio({ topicId }: { topicId?: number }) {
     {v.verify?.length ? <div className="verify"><strong>تأكد منها قبل التصوير</strong><ul>{v.verify.map((x) => <li key={x}>{x}</li>)}</ul></div> : null}
 
     <h2>الهوك</h2>
-    {hooks.length > 0 && <div className="hooks" role="radiogroup" aria-label="اختيار الهوك">{hooks.map((c) => <button key={c.id} role="radio" aria-checked={!!c.selected} disabled={busy} onClick={() => post(`/cards/${c.id}/select`)}>{c.spoken}</button>)}</div>}
+    {hooks.length > 0 && <div className="hooks" role="radiogroup" aria-label="اختيار الهوك">{hooks.map((c) => <button data-see key={c.id} role="radio" aria-checked={!!c.selected} disabled={busy || status.view} onClick={() => post(`/cards/${c.id}/select`)}>{c.spoken}</button>)}</div>}
     <div className="tools"><button disabled={busy || !status.ai} onClick={() => post(`/topics/${topicId}/hooks`)}>{busy ? 'لحظة...' : 'اقترح 5 هوكات'}</button><button className="quiet" onClick={() => setAdding({ kind: 'hook', d: EMPTY })}>اكتب هوك</button></div>
-    {!status.ai && <p className="hint">اقتراحات Claude مطفية حالياً. الكتابة اليدوية شغّالة.</p>}
+    {!status.ai && !status.view && <p className="hint">اقتراحات Claude مطفية حالياً. الكتابة اليدوية شغّالة.</p>}
     {adding?.kind === 'hook' && <Editor d={adding.d} onChange={(d) => setAdding({ ...adding, d })} onSave={save} onCancel={() => setAdding(undefined)} />}
 
-    {hook && <><div className="script-head"><h2>السكربت</h2><div className="tabs"><button aria-pressed={!strip} onClick={() => setStrip(false)}>نص</button><button aria-pressed={strip} onClick={() => setStrip(true)}>لقطات</button></div></div>
+    {hook && <><div className="script-head"><h2>السكربت</h2><div className="tabs"><button data-see aria-pressed={!strip} onClick={() => setStrip(false)}>نص</button><button data-see aria-pressed={strip} onClick={() => setStrip(true)}>لقطات</button></div></div>
       {strip ? <Storyboard cards={[hook, ...body]} /> : <div className="av"><div className="av-head"><span>اللي ينقال</span><span>اللي ينشاف</span></div>{row(hook, -1)}{body.map(row)}</div>}
       {adding && adding.kind !== 'hook' && <Editor d={adding.d} onChange={(d) => setAdding({ ...adding, d })} onSave={save} onCancel={() => setAdding(undefined)} />}
       <div className="tools">{!body.length && <button disabled={busy || !status.ai} onClick={() => post(`/topics/${topicId}/draft`)}>{busy ? 'يكتب...' : 'اكتب مسودة السكربت'}</button>}
         <button className="quiet" onClick={() => setAdding({ kind: 'section', d: EMPTY })}>ضيف قسم</button>{!body.some((c) => c.kind === 'cta') && <button className="quiet" onClick={() => setAdding({ kind: 'cta', d: EMPTY })}>ضيف دعوة تفاعل</button>}</div>
-      <h2>المنشورات</h2>
+      {!status.view && <h2>المنشورات</h2>}
       <div className="tools">{status.channels.map((ch) => <button key={ch.id} className="quiet" disabled={busy} onClick={async () => { const r = await post(`/topics/${topicId}/posts`, { channel_id: ch.id, ai: status.ai }); if (r) say(`منشور ${PLATFORM[ch.platform]} صار بالطابور للمراجعة.`); }}>جهّز منشور {PLATFORM[ch.platform]}</button>)}</div></>}
   </>;
 }

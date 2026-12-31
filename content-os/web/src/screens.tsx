@@ -77,13 +77,13 @@ export function Topics() {
       {angles?.map((a) => <button key={a.title} className="row" onClick={async () => { if (await send('PATCH', `/topics/${dup.id}`, a)) setDup(undefined); }}><strong>{a.title}</strong><span>{a.angle}</span></button>)}
       <form className="inline" onSubmit={async (e) => { if (await send('POST', `/topics/${dup.id}/move`, { status: 'in_production', reason: form(e).reason })) go('studio', dup.id); }}>{dup.nearest && <><label className="grow">إذا تريد تكملها، اكتب السبب<input name="reason" required /></label><button>كمّل رغم التشابه</button></>}
         {status.ai && <button type="button" className="quiet" disabled={busy} onClick={() => act(async () => setAngles((await api('POST', `/topics/${dup.id}/angles`)).angles))}>اقترح 3 زوايا</button>}<button type="button" className="quiet" onClick={() => setDup(undefined)}>خليها فكرة</button></form></div>}
-    <ol className={`stages ${drag ? 'dragging' : ''}`} aria-label="المراحل">{COLUMNS.map(([k, label]) => <li key={k} className={[over === k && 'over', takes(k) && 'takes'].filter(Boolean).join(' ')} {...target(k)}><button onClick={() => document.getElementById(`s-${k}`)?.scrollIntoView({ block: 'start' })}><i aria-hidden="true" />{label} <b>{data.filter((t) => t.status === k).length}</b></button></li>)}</ol>
-    {kinds.length > 1 && <div className="tabs kinds" aria-label="الفئة"><button aria-pressed={!only} onClick={() => setOnly('')}>الكل</button>{kinds.map((c) => <button key={c} aria-pressed={only === c} onClick={() => setOnly(c)}>{c}</button>)}</div>}
+    <ol className={`stages ${drag ? 'dragging' : ''}`} aria-label="المراحل">{COLUMNS.map(([k, label]) => <li key={k} className={[over === k && 'over', takes(k) && 'takes'].filter(Boolean).join(' ')} {...target(k)}><button data-see onClick={() => document.getElementById(`s-${k}`)?.scrollIntoView({ block: 'start' })}><i aria-hidden="true" />{label} <b>{data.filter((t) => t.status === k).length}</b></button></li>)}</ol>
+    {kinds.length > 1 && <div className="tabs kinds" aria-label="الفئة"><button data-see aria-pressed={!only} onClick={() => setOnly('')}>الكل</button>{kinds.map((c) => <button data-see key={c} aria-pressed={only === c} onClick={() => setOnly(c)}>{c}</button>)}</div>}
     <div className="shelves">{shelves.map(({ k, label, id, list }) => { if (!list.length) return null; return <section key={id} id={`s-${id}`} className="shelf" {...target(k)}><h2>{label}</h2><ul>
-      {list.map((t) => <li key={t.id} className={drag?.id === t.id ? 'moving' : ''} draggable={k !== 'published'} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.title); setTimeout(() => setDrag(t)); }} onDragEnd={() => { setDrag(undefined); setOver(undefined); }}>
-        <button className="cover-btn" onClick={() => setCover(t)} aria-label={`غيّر غلاف ${t.title}`}><Cover spec={coverOf(t)} width={210} /></button>
+      {list.map((t) => <li key={t.id} className={drag?.id === t.id ? 'moving' : ''} draggable={k !== 'published' && !status.view} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.title); setTimeout(() => setDrag(t)); }} onDragEnd={() => { setDrag(undefined); setOver(undefined); }}>
+        <button data-see disabled={status.view} className="cover-btn" onClick={() => setCover(t)} aria-label={`غيّر غلاف ${t.title}`}><Cover spec={coverOf(t)} width={210} /></button>
         <h3>{t.title}</h3>{planOf(t) && <p className="meta">{[!planOf(t).reserve && `رقم ${planOf(t).order}`, planOf(t).category, planOf(t).format, planOf(t).priority].filter(Boolean).join('، ')}</p>}<p>{t.angle}</p><div className="tools">
-        {k === 'future_idea' ? <><button className="link" disabled={busy} onClick={() => start(t)}>ابدأ الإنتاج</button>{planOf(t) && <button className="link" onClick={() => go('studio', t.id)}>التفاصيل</button>}</> : <button className="link" onClick={() => go('studio', t.id)}>افتح السكربت</button>}
+        {k === 'future_idea' ? <><button className="link" disabled={busy} onClick={() => start(t)}>ابدأ الإنتاج</button>{planOf(t) && <button data-see className="link" onClick={() => go('studio', t.id)}>التفاصيل</button>}</> : <button data-see className="link" onClick={() => go('studio', t.id)}>افتح السكربت</button>}
         {t.source_url && <a className="link" href={t.source_url} target="_blank" rel="noreferrer">المصدر</a>}
         {k === 'future_idea' && <button className="link" disabled={busy} onClick={() => send('POST', `/topics/${t.id}/archive`)}>أرشف</button>}</div></li>)}</ul></section>; })}</div>
     {!data.length && <p className="empty">اكتب أول فكرة فوق، ويطلع غلافها هنا مباشرة.</p>}
@@ -95,18 +95,18 @@ const STATE: Record<string, string> = { draft: 'مسودة', in_review: 'بال�
 export function Queue() {
   const [tab, setTab] = useState('all');
   const { data, send } = useData<any[]>(`/posts?tab=${tab}`);
-  return <><h1>الطابور</h1><div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+  return <><h1>الطابور</h1><div className="tabs" role="tablist">{TABS.map(([k, l]) => <button data-see key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
     {data && (data.length ? data.map((p) => <Post key={p.id} p={p} send={send} />) : <p className="empty">ماكو منشورات هنا. جهّز منشور من الاستوديو بعد ما تختار الهوك.</p>)}</>;
 }
 function Post({ p, send }: { p: any; send: ReturnType<typeof useData>['send'] }) {
-  const { say, busy } = useApp(); const [draft, setDraft] = useDraft<{ from: number; body: string; title: string }>(`post-${p.id}`);
+  const { say, busy, status } = useApp(); const [draft, setDraft] = useDraft<{ from: number; body: string; title: string }>(`post-${p.id}`);
   const { body, title } = draft?.from === p.revision ? draft! : { body: p.body as string, title: (p.title ?? '') as string };
-  const setBody = (b: string) => setDraft({ from: p.revision, body: b, title }), setTitle = (t: string) => setDraft({ from: p.revision, body, title: t }); const live = p.status === 'published';
+  const setBody = (b: string) => setDraft({ from: p.revision, body: b, title }), setTitle = (t: string) => setDraft({ from: p.revision, body, title: t }); const live = p.status === 'published', fixed = live || status.view;
   const dirty = body !== p.body || title !== (p.title ?? ''); const titled = ['pinterest', 'youtube'].includes(p.platform);
   const save = async () => { const r = await send('PATCH', `/posts/${p.id}`, { body, title: title || null }); if (r?.replaced.length) say(`القاموس بدّل: ${r.replaced.map((h: any) => `«${h.found}» بـ «${h.replacement}»`).join('، ')}. اقرأ الجملة وتأكد.`); };
   return <article className="post"><Phone post={{ ...p, title }} body={body} />
-    <div><header><h3>{p.topic}</h3><p>{PLATFORM[p.platform]}، {STATE[p.status]}{p.scheduled_at && p.status === 'scheduled' && ` ${when(p.scheduled_at)}`}</p></header><Track status={p.status} />{titled && <label>العنوان<input value={title} disabled={live} onChange={(e) => setTitle(e.target.value)} /></label>}
-      <label className="sr" htmlFor={`b${p.id}`}>نص المنشور</label><textarea id={`b${p.id}`} dir="auto" rows={Math.min(10, body.split('\n').length + 2)} value={body} disabled={live} onChange={(e) => setBody(e.target.value)} />
+    <div><header><h3>{p.topic}</h3><p>{PLATFORM[p.platform]}، {STATE[p.status]}{p.scheduled_at && p.status === 'scheduled' && ` ${when(p.scheduled_at)}`}</p></header><Track status={p.status} />{titled && <label>العنوان<input value={title} disabled={fixed} onChange={(e) => setTitle(e.target.value)} /></label>}
+      <label className="sr" htmlFor={`b${p.id}`}>نص المنشور</label><textarea id={`b${p.id}`} dir="auto" rows={Math.min(10, body.split('\n').length + 2)} value={body} disabled={fixed} onChange={(e) => setBody(e.target.value)} />
       {!dirty && p.hits.map((h: any, i: number) => <p key={i} className="hit">«{h.found}» {h.replacement ? <>بديلها «{h.replacement}». احفظ التبديل حتى تكمل.</> : h.action === 'warn' ? 'انتبه لهاي الكلمة' : 'كلمة ممنوعة، لازم تغيّرها'}</p>)}
       {!!p.stale && !live && <p className="hint">السكربت تغيّر بعد ما انكتب هذا المنشور. راجعه.</p>}
       <div className="tools">

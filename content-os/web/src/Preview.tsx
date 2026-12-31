@@ -12,7 +12,7 @@ export function Phone({ post, body }: { post: any; body: string }) {
       <div className="ui"><div className="side"><Icon name="heart" size={22} /><Icon name="comment" size={22} />{post.platform !== 'youtube' && <Icon name="save" size={22} />}<Icon name="share" size={22} /></div>
         <div className="cap"><b>@{post.handle}</b><p dir="auto">{post.title || body}</p></div></div>
       {zones && <div className="zones" aria-hidden="true"><i /><i /><i /></div>}</>}
-  </div>{!text && <figcaption><button className="link" aria-pressed={zones} onClick={() => setZones(!zones)}>{zones ? 'أخفِ المناطق المغطاة' : 'شوف المناطق المغطاة'}</button>{zones && <small>مناطق تقريبية</small>}</figcaption>}</figure>;
+  </div>{!text && <figcaption><button data-see className="link" aria-pressed={zones} onClick={() => setZones(!zones)}>{zones ? 'أخفِ المناطق المغطاة' : 'شوف المناطق المغطاة'}</button>{zones && <small>مناطق تقريبية</small>}</figcaption>}</figure>;
 }
 
 const STEPS = [['in_review', 'مراجعة'], ['approved', 'موافقة'], ['scheduled', 'جدولة'], ['published', 'نشر']];

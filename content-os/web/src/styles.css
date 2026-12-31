@@ -180,3 +180,7 @@ dialog { border: 0; padding: 0; margin: auto; color: var(--ink); background: var
 .plan { margin-top: 24px; max-width: 760px; } .plan h2 { margin-top: 10px; } .plan ul { padding-inline-start: 20px; margin: 8px 0 14px; } .plan .verify { margin-top: 16px; }
 .shelf .meta { font-size: .82rem; color: var(--soft); }
 .kinds { margin-top: 26px; flex-wrap: wrap; }
+[data-view] main :is(button, form, .slide):not([data-see]) { display: none !important; }
+[data-view] main button[data-see]:disabled { opacity: 1; cursor: default; }
+[data-view] main .stale-note, [data-view] [data-key="setup"] { display: none; }
+.viewing { width: fit-content; margin-bottom: 28px; padding-bottom: 6px; border-bottom: 1.5px solid var(--fiber); color: var(--soft); }

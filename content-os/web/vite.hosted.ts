@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const script = (code: string) => code.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
+const script = (code: string) => code.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--').replaceAll('\uFFFD', '\\uFFFD'); // the host refuses a page holding that character itself
 const ABOUT = 'A content workspace in Arabic for one short-video tech channel. It keeps video ideas on cover shelves, splits scripts into cards for the hook, scenes and closing call, draws covers, checks posts against a word list, and queues them for approval and posting. It is right to left, in bone, dark green and one lime dot. Also known as a content calendar, script studio or creator dashboard.';
 
 /** Folds the build into one page, because a hosted page may not load files from this app's own server. */

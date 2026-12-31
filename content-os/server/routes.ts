@@ -24,6 +24,13 @@ const RULES: [RegExp, string][] = [
 
 const Text = z.string().trim().min(1).max(5000);
 const Id = z.coerce.number().int().positive();
+/** What a content plan says about one video, kept beside the topic: guidance, never spoken words. */
+const Plan = z.object({ order: z.number().int().positive(), reserve: z.boolean(), category: z.string().max(60), format: z.string().max(100), points: z.array(z.string().max(500)).max(20),
+  question: z.string().max(500), check: z.string().max(1000), priority: z.string().max(60) });
+export type Plan = z.infer<typeof Plan>;
+const planOf = (t: { plan: string | null }): Plan | null => t.plan ? JSON.parse(t.plan) : null;
+/** Main plan in its own order, then ideas without a plan, then reserves. */
+const PLAN_ORDER = `coalesce(json_extract(plan,'$.reserve'),0), coalesce(json_extract(plan,'$.order'),1000)`;
 const CardBody = z.object({ spoken: Text, on_screen: z.string().max(300).nullish(), visuals: z.array(Visual).max(12).default([]) });
 const RuleBody = z.object({
   pattern: Text.max(200), match_mode: z.enum(['word', 'word_with_prefixes', 'phrase', 'regex']),
@@ -61,7 +68,7 @@ export function routes(api: Api, db: DB, host: Host) {
   // ── Next step: the single thing the interface points at
   api.get('/next', async () => {
     const post = (s: string) => one<{ id: number; title: string } | undefined>(`SELECT t.id, t.title FROM posts p JOIN topics t ON t.id=p.topic_id WHERE ${s} LIMIT 1`);
-    const top = (s: string) => one<{ id: number; title: string } | undefined>(`SELECT id, title FROM topics WHERE archived_at IS NULL AND ${s} ORDER BY updated_at LIMIT 1`);
+    const top = (s: string) => one<{ id: number; title: string } | undefined>(`SELECT id, title FROM topics WHERE archived_at IS NULL AND ${s} ORDER BY ${PLAN_ORDER}, updated_at LIMIT 1`);
     let x;
     if ((x = post(`p.status='scheduled' AND p.scheduled_at <= '${now()}'`))) return { screen: 'queue', cover: x.id, text: `حان وقت نشر «${x.title}»` };
     if ((x = post(`p.status='in_review'`))) return { screen: 'queue', cover: x.id, text: `راجع منشور «${x.title}»` };
@@ -151,6 +158,31 @@ export function routes(api: Api, db: DB, host: Host) {
     const t = Number(run(`INSERT INTO topics(title,angle,origin,created_at,updated_at) VALUES (?,?,'manual',?,?)`, b.title, b.angle, now(), now()).lastInsertRowid);
     return { id: t, ...checkTopic({ id: t, ...b }) };
   });
+  /** Adds a whole plan at once. A title that is already in the bank is skipped, so sending the plan twice is safe. */
+  api.post('/plan', async (req) => {
+    const ideas = z.array(z.object({ title: Text.max(200), angle: Text.max(1000), hook: z.string().trim().max(1000), plan: Plan })).min(1).max(200).parse(req.body);
+    return db.transaction(() => {
+      let added = 0;
+      for (const i of ideas) {
+        if (one('SELECT 1 FROM topics WHERE title=? AND archived_at IS NULL', i.title)) continue;
+        const t = Number(run(`INSERT INTO topics(title,angle,origin,plan,created_at,updated_at) VALUES (?,?,'manual',?,?,?)`, i.title, i.angle, JSON.stringify(i.plan), now(), now()).lastInsertRowid);
+        if (i.hook) studio.addCard(db, studio.scriptFor(db, t), 'hook', { spoken: i.hook }, 'human');
+        added++;
+      }
+      return { added, skipped: ideas.length - added };
+    })();
+  });
+  /** Turns the plan's points into cards to write over: one per point, then the question as the closing call. */
+  api.post('/topics/:id/outline', async (req) => {
+    const t = must('topics', id(req)), p = planOf(t); const s = studio.scriptFor(db, t.id);
+    if (!p?.points.length) throw new Refused('ماكو نقاط بخطة هذا الموضوع.');
+    freshBody(studio.cards(db, s));
+    db.transaction(() => {
+      p.points.forEach((spoken, i) => studio.addCard(db, s, 'section', { spoken }, 'human', { link: i === 0 }));
+      if (p.question) studio.addCard(db, s, 'cta', { spoken: p.question }, 'human');
+    })();
+    return view(t.id);
+  });
   /** A finished script pasted whole: one topic, its words split into cards exactly as written. */
   api.post('/scripts', async (req) => {
     const b = z.object({ title: Text.max(200), text: Text.max(20000) }).parse(req.body);
@@ -207,7 +239,7 @@ export function routes(api: Api, db: DB, host: Host) {
   api.get('/topics/:id/studio', async (req) => view(id(req)));
   api.post('/topics/:id/hooks', async (req) => {
     const t = must('topics', id(req));
-    const { data, run: r } = await ask(db, host.model(), 'hooks', { title: t.title, angle: t.angle });
+    const { data, run: r } = await ask(db, host.model(), 'hooks', { title: t.title, angle: t.angle, points: planOf(t)?.points });
     db.transaction(() => { const s = studio.scriptFor(db, t.id); for (const h of data.hooks.slice(0, 5)) studio.addCard(db, s, 'hook', clean(h), 'ai', { run: r }); })();
     return view(t.id);
   });
@@ -217,7 +249,7 @@ export function routes(api: Api, db: DB, host: Host) {
     freshBody(before);
     const hook = before.find((c) => c.kind === 'hook' && c.selected);
     if (!hook) throw new Refused('اختار هوك أولاً.');
-    const { data, run: r } = await ask(db, host.model(), 'script', { title: t.title, angle: t.angle, hook: hook.spoken });
+    const { data, run: r } = await ask(db, host.model(), 'script', { title: t.title, angle: t.angle, hook: hook.spoken, points: planOf(t)?.points, question: planOf(t)?.question, check: planOf(t)?.check, format: planOf(t)?.format });
     db.transaction(() => {
       freshBody(studio.cards(db, s));
       for (const c of data.sections) studio.addCard(db, s, 'section', clean(c), 'ai', { run: r, link: c.supports_hook });
@@ -265,7 +297,7 @@ export function routes(api: Api, db: DB, host: Host) {
   api.get('/topics/:id/brief', async (req, reply) => {
     const v = view(id(req));
     reply.header('content-disposition', `attachment; filename="brief-${v.topic.id}.json"`);
-    return { version: 1, topic: { id: v.topic.id, title: v.topic.title, angle: v.topic.angle }, note: 'Guide for filming. Recorded words always win.',
+    return { version: 1, topic: { id: v.topic.id, title: v.topic.title, angle: v.topic.angle, plan: planOf(v.topic) }, note: 'Guide for filming. Recorded words always win.',
       cards: v.cards.filter((c) => c.selected).map((c) => ({ kind: c.kind, spoken: c.spoken, on_screen: c.on_screen, visuals: c.visuals })) };
   });
 

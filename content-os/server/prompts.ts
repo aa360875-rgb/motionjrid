@@ -14,6 +14,7 @@ export const PROMPTS: Record<string, string> = {
 
 اكتب جسم السكربت للهوك المختار: من 3 إلى 6 أقسام وبعدها دعوة وحدة للتفاعل (cta).
 لكل قسم: spoken (اللي ينقال)، on_screen (نص قصير على الشاشة أو فارغ)، و visuals (لقطات محددة قابلة للتصوير، النوع broll أو screen أو motion أو talking_head).
+إذا بالمعطيات points غطّيها كلها بالترتيب، وإذا بيها question خليها بالدعوة، وإذا بيها check التزم بتحذيراتها وضيفها للقائمة verify.
 supports_hook = true فقط للقسم اللي يوفي بوعد الهوك مباشرة.`,
   refresh: `${VOICE}
 

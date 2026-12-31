@@ -177,3 +177,6 @@ dialog { border: 0; padding: 0; margin: auto; color: var(--ink); background: var
 .paste-open { margin-top: 12px; }
 .paste { margin-top: 16px; }
 .rail-tools claude-share { --claude-background: transparent; --claude-color: var(--ground); --claude-height: 40px; }
+.plan { margin-top: 24px; max-width: 760px; } .plan h2 { margin-top: 10px; } .plan ul { padding-inline-start: 20px; margin: 8px 0 14px; } .plan .verify { margin-top: 16px; }
+.shelf .meta { font-size: .82rem; color: var(--soft); }
+.kinds { margin-top: 26px; flex-wrap: wrap; }

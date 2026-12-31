@@ -22,7 +22,8 @@ export function prepareDb(db: DB, schema: string): DB {
     })();
   }
   // Later schema changes, applied in order to databases that already hold work.
-  const migrations = ['ALTER TABLE topics ADD COLUMN cover TEXT CHECK (cover IS NULL OR json_valid(cover))'];
+  const migrations = ['ALTER TABLE topics ADD COLUMN cover TEXT CHECK (cover IS NULL OR json_valid(cover))',
+    'ALTER TABLE topics ADD COLUMN plan TEXT CHECK (plan IS NULL OR json_valid(plan))'];
   for (let v = db.prepare('PRAGMA user_version').value() as number; v <= migrations.length; v++)
     db.transaction(() => { db.exec(migrations[v - 1]!); db.exec(`PRAGMA user_version = ${v + 1}`); })();
   return db;

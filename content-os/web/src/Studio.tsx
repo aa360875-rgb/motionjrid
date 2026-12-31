@@ -10,7 +10,7 @@ import { saveFile } from './transport.ts';
 type Visual = { type: string; cue: string };
 type Hit = { found: string; replacement: string | null; action: string };
 type Card = { id: number; kind: 'hook' | 'section' | 'cta'; selected: number; locked: number; linked: boolean; stale_because: number | null; spoken: string; on_screen: string | null; visuals: Visual[]; hits: Hit[] };
-type View = { topic: { id: number; title: string; angle: string; status: string; cover: string | null }; cards: Card[]; verify?: string[] };
+type View = { topic: { id: number; title: string; angle: string; status: string; cover: string | null; plan: string | null }; cards: Card[]; verify?: string[] };
 type Draft = Pick<Card, 'spoken' | 'on_screen' | 'visuals'>;
 const VISUAL: Record<string, string> = { broll: 'B-roll', screen: 'تسجيل شاشة', motion: 'موشن', talking_head: 'علي بالكادر' };
 const KIND = { hook: 'هوك', section: 'قسم', cta: 'دعوة التفاعل' };
@@ -35,11 +35,18 @@ export function Studio({ topicId }: { topicId?: number }) {
   const row = (c: Card, i: number) => <Row key={c.id} card={c} onView={setV} bus={i <= lastLinked} last={i === lastLinked} />;
   const save = async () => { if (await post(`/topics/${topicId}/cards`, { kind: adding!.kind, ...tidy(adding!.d) })) setAdding(undefined); };
 
+  const plan = v.topic.plan ? JSON.parse(v.topic.plan) : null;
+
   return <>
     <header className="head"><div><h1>{v.topic.title}</h1><p>{v.topic.angle}</p></div>
       <div className="tools"><button className="quiet" onClick={() => setCover(true)}>الغلاف</button><button className="quiet" onClick={() => act(async () => { await saveFile(`brief-${topicId}.json`, new Blob([JSON.stringify(await api('GET', `/topics/${topicId}/brief`), null, 2)], { type: 'application/json' })); return true; })}>نزّل ملف التصوير</button>
         {v.topic.status === 'in_production' && <button disabled={!hook} onClick={() => post(`/topics/${topicId}/move`, { status: 'filmed' }).then(load)}>صوّرته</button>}</div></header>
     {cover && <CoverEditor topic={v.topic} onClose={(saved) => { setCover(false); if (saved) load(); }} />}
+    {plan && <section className="plan" aria-label="خطة الفيديو"><p className="hint">{[plan.category, plan.format, plan.priority].filter(Boolean).join('، ')}</p>
+      {plan.points.length > 0 && <><h2>نقاط الفيديو</h2><ul>{plan.points.map((x: string) => <li key={x}>{x}</li>)}</ul></>}
+      {plan.question && <p><b>سؤال التعليقات</b> {plan.question}</p>}
+      {hook && !body.length && plan.points.length > 0 && <div className="tools"><button className="quiet" disabled={busy} onClick={() => post(`/topics/${topicId}/outline`)}>حوّل النقاط إلى كارتات</button></div>}
+      {plan.check && <div className="verify"><strong>تأكد منها قبل التصوير</strong><p>{plan.check}</p></div>}</section>}
     {v.verify?.length ? <div className="verify"><strong>تأكد منها قبل التصوير</strong><ul>{v.verify.map((x) => <li key={x}>{x}</li>)}</ul></div> : null}
 
     <h2>الهوك</h2>

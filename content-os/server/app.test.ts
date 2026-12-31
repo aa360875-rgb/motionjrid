@@ -157,6 +157,18 @@ test('other sites cannot drive the app', async () => {
   assert.equal((await send({ host: 'localhost:4310', origin: 'http://localhost:4310' })).statusCode, 200);
 });
 
+test('a plan keeps its order and details, and can be sent twice', async () => {
+  start(null);
+  const idea = (title: string, order: number, reserve = false) => ({ title, angle: 'فائدة', hook: reserve ? '' : 'افتتاح', plan: { order, reserve, category: 'برامج', format: 'شورت', points: reserve ? [] : ['أول', 'ثاني'], question: reserve ? '' : 'شنو رأيك؟', check: '', priority: '' } });
+  const plan = [idea('احتياط', 1, true), idea('الثاني بالخطة', 2), idea('الأول بالخطة', 1)];
+  assert.deepEqual(await call('POST', '/plan', plan), { added: 3, skipped: 0 });
+  assert.deepEqual(await call('POST', '/plan', plan), { added: 0, skipped: 3 });
+  assert.match((await call('GET', '/next')).text, /الأول بالخطة/);
+  const v = await call('POST', '/topics/3/outline');
+  assert.deepEqual(v.cards.map((c: any) => [c.kind, c.spoken]), [['hook', 'افتتاح'], ['section', 'أول'], ['section', 'ثاني'], ['cta', 'شنو رأيك؟']]);
+  await call('POST', '/topics/3/outline', undefined, 409);
+});
+
 test('a pasted script becomes cards without losing or changing its words', async () => {
   const short = (t: string) => parseScript(t).map((p) => [p.kind, p.spoken, p.on_screen, p.visuals.map((v) => `${v.type}:${v.cue}`).join()]);
   assert.deepEqual(short('# سكربت: تنظيف الويندوز\n\n**الهوك (0-3 ثواني):**\n"لابتوبك بطيء؟"\n\n[تسجيل شاشة لمدير المهام]\n\n**المشهد 1:**\nافتح الإعدادات\nنص على الشاشة: Storage\n\n### الخطوة 2: فعّلها\nاللقطة: علي بالكادر\n\n---\n**CTA:**\nتابعني'), [

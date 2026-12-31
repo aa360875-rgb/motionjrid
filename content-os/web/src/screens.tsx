@@ -39,8 +39,16 @@ export function Topics() {
   const { data, send, reload } = useData<any[]>('/topics');
   const [cover, setCover] = useState<any>(); const [drag, setDrag] = useState<any>(); const [over, setOver] = useState<string>();
   const [dup, setDup] = useState<any>(); const [angles, setAngles] = useState<any[]>();
+  const [only, setOnly] = useState('');
   const [paste, setPaste] = useDraft<{ title: string; text: string }>('paste');
   if (!data) return null;
+  const planOf = (t: any) => t.plan ? JSON.parse(t.plan) : null;
+  const kinds = [...new Set(data.map((t) => planOf(t)?.category).filter(Boolean))] as string[];
+  const rank = (t: any) => planOf(t)?.order ?? 0;
+  const shown = data.filter((t) => !only || planOf(t)?.category === only);
+  // Reserve ideas wait on their own shelf, so the plan itself reads as one list in order.
+  const shelves = COLUMNS.flatMap(([k, label]) => { const list = shown.filter((t) => t.status === k); if (k !== 'future_idea') return [{ k, label, id: k, list }];
+    const ideas = list.sort((a, b) => rank(a) - rank(b)); return [{ k, label, id: k, list: ideas.filter((t) => !planOf(t)?.reserve) }, { k, label: 'احتياط', id: 'reserve', list: ideas.filter((t) => planOf(t)?.reserve) }]; });
   const importScript = async () => {
     const r = await send('POST', '/scripts', paste); if (!r) return;
     const title = paste!.title; setPaste(undefined);
@@ -70,11 +78,12 @@ export function Topics() {
       <form className="inline" onSubmit={async (e) => { if (await send('POST', `/topics/${dup.id}/move`, { status: 'in_production', reason: form(e).reason })) go('studio', dup.id); }}>{dup.nearest && <><label className="grow">إذا تريد تكملها، اكتب السبب<input name="reason" required /></label><button>كمّل رغم التشابه</button></>}
         {status.ai && <button type="button" className="quiet" disabled={busy} onClick={() => act(async () => setAngles((await api('POST', `/topics/${dup.id}/angles`)).angles))}>اقترح 3 زوايا</button>}<button type="button" className="quiet" onClick={() => setDup(undefined)}>خليها فكرة</button></form></div>}
     <ol className={`stages ${drag ? 'dragging' : ''}`} aria-label="المراحل">{COLUMNS.map(([k, label]) => <li key={k} className={[over === k && 'over', takes(k) && 'takes'].filter(Boolean).join(' ')} {...target(k)}><button onClick={() => document.getElementById(`s-${k}`)?.scrollIntoView({ block: 'start' })}><i aria-hidden="true" />{label} <b>{data.filter((t) => t.status === k).length}</b></button></li>)}</ol>
-    <div className="shelves">{COLUMNS.map(([k, label]) => { const list = data.filter((t) => t.status === k); if (!list.length) return null; return <section key={k} id={`s-${k}`} className="shelf" {...target(k)}><h2>{label}</h2><ul>
+    {kinds.length > 1 && <div className="tabs kinds" aria-label="الفئة"><button aria-pressed={!only} onClick={() => setOnly('')}>الكل</button>{kinds.map((c) => <button key={c} aria-pressed={only === c} onClick={() => setOnly(c)}>{c}</button>)}</div>}
+    <div className="shelves">{shelves.map(({ k, label, id, list }) => { if (!list.length) return null; return <section key={id} id={`s-${id}`} className="shelf" {...target(k)}><h2>{label}</h2><ul>
       {list.map((t) => <li key={t.id} className={drag?.id === t.id ? 'moving' : ''} draggable={k !== 'published'} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.title); setTimeout(() => setDrag(t)); }} onDragEnd={() => { setDrag(undefined); setOver(undefined); }}>
         <button className="cover-btn" onClick={() => setCover(t)} aria-label={`غيّر غلاف ${t.title}`}><Cover spec={coverOf(t)} width={210} /></button>
-        <h3>{t.title}</h3><p>{t.angle}</p><div className="tools">
-        {k === 'future_idea' ? <button className="link" disabled={busy} onClick={() => start(t)}>ابدأ الإنتاج</button> : <button className="link" onClick={() => go('studio', t.id)}>افتح السكربت</button>}
+        <h3>{t.title}</h3>{planOf(t) && <p className="meta">{[!planOf(t).reserve && `رقم ${planOf(t).order}`, planOf(t).category, planOf(t).format, planOf(t).priority].filter(Boolean).join('، ')}</p>}<p>{t.angle}</p><div className="tools">
+        {k === 'future_idea' ? <><button className="link" disabled={busy} onClick={() => start(t)}>ابدأ الإنتاج</button>{planOf(t) && <button className="link" onClick={() => go('studio', t.id)}>التفاصيل</button>}</> : <button className="link" onClick={() => go('studio', t.id)}>افتح السكربت</button>}
         {t.source_url && <a className="link" href={t.source_url} target="_blank" rel="noreferrer">المصدر</a>}
         {k === 'future_idea' && <button className="link" disabled={busy} onClick={() => send('POST', `/topics/${t.id}/archive`)}>أرشف</button>}</div></li>)}</ul></section>; })}</div>
     {!data.length && <p className="empty">اكتب أول فكرة فوق، ويطلع غلافها هنا مباشرة.</p>}
